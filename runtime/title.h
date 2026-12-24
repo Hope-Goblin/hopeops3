@@ -628,6 +628,11 @@
 #define T_Cmd_RunLine    82632650   // Cmd_ExecuteSingleCommand (local client, controller, text, 0), as 826319F0 calls it
 #define T_Map_NameOf     8264BA40   // the `map` command's word, less its path and suffix
 #define T_Map_Exists     82649878   // (map)
+#define T_Lua_Failed        8259EA90   // (where, state): the interface's scripts failed; what they say is on top of the state's stack
+#define T_Lua_ToString      824F6B30   // (state, slot, 0)
+#define T_Lobby_FindLocal   82593EA0   // (controller, 1): asks the network for the games on it (Find LAN Game)
+#define T_Lobby_JoinListed  8257C0A8   // (controller, entry): joins one of them
+#define T_Map_LoadFiles  82645A30   // (map): its fast files; a joining player's start of a match comes here alone
 #define T_ENTRY_POINT   0x826E19B0u          // the XEX header's ENTRY_POINT
 
 // The multiplayer's entries below, each found in this executable the way the

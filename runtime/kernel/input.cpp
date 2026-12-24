@@ -7,6 +7,7 @@
 #include "../../ppc/ppc_recomp_shared.h"
 #endif
 #include "kernel.h"
+#include "../split.h"
 #include "../guest.h"
 #include "../log.h"
 #include "../diagnostics.h"
@@ -125,7 +126,8 @@ namespace
 
     SDL_Gamepad* PadFor(uint32_t user)
     {
-        if (user >= 4) return nullptr;
+        const int own = split::Controller(user);
+        if (user >= 4 || own < 0) return nullptr;
         EnsureSdl();
         std::lock_guard lock(g_padLock);
         if (g_pads[user] && !SDL_GamepadConnected(g_pads[user]))
@@ -145,7 +147,7 @@ namespace
             SDL_JoystickID* ids = SDL_GetGamepads(&count);
             if (ids)
             {
-                if (int(user) < count) g_pads[user] = SDL_OpenGamepad(ids[user]);
+                if (own < count) g_pads[user] = SDL_OpenGamepad(ids[own]);
                 SDL_free(ids);
             }
             if (g_pads[user])
@@ -791,6 +793,7 @@ PPC_FUNC(__imp__XamInputGetState)
              round.seconds, round.still);
     online::Frame();
     console::Pump(ctx, base);
+    split::Frame(ctx, base);
 
     uint32_t user  = ctx.r3.u32;
     uint32_t sAddr = ctx.r5.u32;
@@ -807,11 +810,12 @@ PPC_FUNC(__imp__XamInputGetState)
         // A controller the Android layer does not have falls through to the
         // diagnostic input script below, as on a desktop build without SDL.
         host_input::Pad pad;
-        if (host_input::Poll(user, pad))
+        if (const int own = split::Controller(user); own >= 0 && host_input::Poll(uint32_t(own), pad))
         {
             // The diagnostic input script presses on top of the pad, as on the
             // desktop: a measurement run is the same path twice with no hand
             // on the screen.
+            if (!split::Joined()) { pad = {}; pad.buttons = split::Buttons(); }
             pad.buttons |= ScriptedButtons(user & 3);
             // The sign-in screen's bookkeeping: which controller pressed last
             // is the one the title's "Do you wish to sign in?" is answered
@@ -869,8 +873,9 @@ PPC_FUNC(__imp__XamInputGetState)
 #ifdef MW2_USE_SDL
     if (user >= 4) { *out = XInputState{}; ctx.r3.u64 = X_ERROR_DEVICE_NOT_CONNECTED; return; }
     SDL_Gamepad* pad = PadFor(user);
-    const uint16_t elsewhere = uint16_t((user == 0 ? KeyboardButtons() : 0) | ScriptedButtons(user));
-    if (pad || elsewhere ||
+    const uint16_t elsewhere = uint16_t((user == 0 ? (split::Index() ? split::Buttons() : KeyboardButtons()) : 0) | ScriptedButtons(user));
+    if (!split::Joined()) pad = nullptr;
+    if (pad || elsewhere || (split::Index() && user == 0) ||
         (user ? g_scripted[user]
               : g_scripted[0] || ScriptedAxesHeld(0) || player::Wanted() || KeyboardStandsIn()))
     {
@@ -1039,10 +1044,10 @@ PPC_FUNC(__imp__XamInputGetState)
 #else
     if (user < 4)
     {
-        uint16_t buttons = ScriptedButtons(user);
+        uint16_t buttons = uint16_t(ScriptedButtons(user) | (user == 0 ? split::Buttons() : 0));
         // As above: a scripted controller answers the sign-in question too.
         if (signin::Input(user, buttons)) buttons = 0;
-        if (g_scripted[user])
+        if (g_scripted[user] || (split::Index() && user == 0))
         {
             Latch& latch = g_latch[user];
             const bool changed = latch.buttons != buttons ||
@@ -1089,12 +1094,12 @@ PPC_FUNC(__imp__XamInputGetCapabilities)
     auto* caps = GuestPtr<XInputCapabilities>(ctx.r5.u32);
     if (!caps) { ctx.r3.u64 = X_ERROR_DEVICE_NOT_CONNECTED; return; }
     if (user < 4) ScriptedButtons(user); // Capabilities may be queried before state.
-    bool connected = user < 4 && g_scripted[user];
+    bool connected = user < 4 && (g_scripted[user] || (split::Index() && user == 0));
 #if defined(MW2_ANDROID) || defined(MW2_SWITCH)
-    connected = connected || host_input::Connected(user);
+    if (const int own = split::Controller(user); own >= 0) connected = connected || !user || host_input::Connected(uint32_t(own));
 #endif
 #ifdef MW2_USE_SDL
-    connected = connected || PadFor(user) || (user == 0 && (player::Wanted() || KeyboardStandsIn()));
+    connected = connected || PadFor(user) || (user == 0 && (split::Index() || player::Wanted() || KeyboardStandsIn()));
 #endif
     if (connected)
     {
@@ -1135,7 +1140,7 @@ PPC_FUNC(__imp__XamInputSetState)
     // The phone's vibrator, or a pad that has motors of its own: the app
     // decides which, and whether the player wanted either. The Switch's
     // controllers have HD rumble, driven from the same two speeds.
-    host_input::Rumble(user, v->left, v->right);
+    if (const int own = split::Controller(user); own >= 0) host_input::Rumble(uint32_t(own), v->left, v->right);
     ctx.r3.u64 = X_ERROR_SUCCESS;
     return;
 #endif

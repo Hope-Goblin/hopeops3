@@ -5,6 +5,8 @@
 #include "../../log.h"
 #include "../../platform.h"
 #include "../../report.h"
+#include "../../split.h"
+#include "../../split_shared.h"
 #include "parallel_pipelines.h"
 #include "lose_device.h"
 #include "pipeline_cache_rules.h"
@@ -53,7 +55,7 @@ void     vk::pipeline::NoteFallback(const char*) {}
 void     vk::pipeline::LogDeviceSummary() {}
 std::string vk::pipeline::DeviceSummary() { return "no device"; }
 const char* vk::pipeline::Refusal() { return ""; }
-std::mutex& vk::pipeline::QueueMutex() { static std::mutex m; return m; }
+std::mutex& vk::pipeline::QueueMutex() { return *aw_split_queue_mutex(); }
 void*    vk::pipeline::SetLayout(uint32_t) { return nullptr; }
 void*    vk::pipeline::Layout() { return nullptr; }
 int      vk::pipeline::CreateGraphicsPipeline(const void*, void*, int*) { return -1; }
@@ -1025,7 +1027,11 @@ bool vk::pipeline::CreateDevice(void* physicalDevice, uint32_t family, uint32_t 
     info.ppEnabledExtensionNames = extensions.data();
     info.pEnabledFeatures = &enabled;
     VkDevice device = VK_NULL_HANDLE;
-    const VkResult r = vkCreateDevice(physical, &info, nullptr, &device);
+    // Another player's console draws on the first one's (split.h).
+    const bool borrowed = split::Index() && aw_split_device();
+    if (borrowed) device = static_cast<VkDevice>(aw_split_device());
+    const VkResult r = borrowed ? VK_SUCCESS : vkCreateDevice(physical, &info, nullptr, &device);
+    if (r == VK_SUCCESS && !borrowed) aw_split_give_device(physical, device, family);
     if (r != VK_SUCCESS) { LOGW("vulkan: no device (%s)", Explain(r)); return false; }
 #if defined(MW2_VULKAN_DYNAMIC)
     // From here on the device's entry points come from the driver itself
@@ -1110,7 +1116,9 @@ namespace
         info.pApplicationInfo = &app;
         info.enabledExtensionCount = uint32_t(instanceExtensions.size());
         info.ppEnabledExtensionNames = instanceExtensions.data();
-        VkResult r = vkCreateInstance(&info, nullptr, &g.instance);
+        const bool borrowed = split::Index() && aw_split_instance();
+        if (borrowed) g.instance = static_cast<VkInstance>(aw_split_instance());
+        VkResult r = borrowed ? VK_SUCCESS : vkCreateInstance(&info, nullptr, &g.instance);
         if (r == VK_ERROR_INCOMPATIBLE_DRIVER &&
             vk::device_commands::RetryInstanceVersion(app.apiVersion, enumerated) < app.apiVersion)
         {
@@ -1121,6 +1129,7 @@ namespace
             r = vkCreateInstance(&info, nullptr, &g.instance);
         }
         if (r != VK_SUCCESS) { LOGW("pipeline: no Vulkan instance (%s)", Explain(r)); return false; }
+        if (!borrowed) aw_split_give_instance(g.instance);
 #if defined(MW2_VULKAN_DYNAMIC)
         vk::loader::LoadInstance(g.instance);
 #endif
@@ -1605,6 +1614,15 @@ namespace
             return;
         }
 
+        // Another player's console has the first one's cache, which that one keeps.
+        if (split::Index() && aw_split_cache())
+        {
+            g.cache = static_cast<VkPipelineCache>(aw_split_cache());
+            g.cacheKept = false;
+            g.cacheLoaded = true;
+            return;
+        }
+
         // A Mali under a driver older than r38 uses the cache within the run
         // only (pipeline_cache_rules.h); MW2_PERSIST_PIPELINE_CACHE says
         // otherwise either way.
@@ -1632,6 +1650,7 @@ namespace
 
         bool taken = false;
         g.cache = MakeCache(initial, taken);
+        if (!split::Index()) aw_split_give_cache(g.cache);
         // What it holds is what its file holds: nothing to write until it grows.
         if (taken) g.cacheSavedBytes = CacheBytes(g.cache);
         g.cacheLoaded = taken || !c.closed.empty();
@@ -2035,7 +2054,7 @@ void vk::pipeline::Shutdown()
     ::SaveCache(true);
     {
         std::unique_lock lock(c.lock);
-        if (g.cache) vkDestroyPipelineCache(g.device, g.cache, nullptr);
+        if (g.cache && !split::On()) vkDestroyPipelineCache(g.device, g.cache, nullptr);
         for (ClosedCache& closed : c.closed) vkDestroyPipelineCache(g.device, closed.cache, nullptr);
         c.closed.clear();
         g.cache = VK_NULL_HANDLE;
@@ -2050,8 +2069,11 @@ void vk::pipeline::Shutdown()
 #if defined(MW2_VULKAN_DYNAMIC)
         vk::loader::ForgetDevice();
 #endif
-        vkDestroyDevice(g.device, nullptr);
-        if (g.instance) vkDestroyInstance(g.instance, nullptr);
+        if (!split::On())
+        {
+            vkDestroyDevice(g.device, nullptr);
+            if (g.instance) vkDestroyInstance(g.instance, nullptr);
+        }
         g.instance = VK_NULL_HANDLE;
     }
     g.device = VK_NULL_HANDLE;
@@ -2128,7 +2150,7 @@ std::string vk::pipeline::DeviceSummary()
 }
 void     vk::pipeline::LogDeviceSummary() { LOGI("device: %s", DeviceSummary().c_str()); }
 const char* vk::pipeline::Refusal() { return g.refusal; }
-std::mutex& vk::pipeline::QueueMutex() { static std::mutex m; return m; }
+std::mutex& vk::pipeline::QueueMutex() { return *aw_split_queue_mutex(); }
 void*    vk::pipeline::SetLayout(uint32_t set) { return set < 3 ? g.sets[set] : nullptr; }
 void*    vk::pipeline::Layout() { return g.layout; }
 void     vk::pipeline::SaveCache() { ::SaveCache(); }

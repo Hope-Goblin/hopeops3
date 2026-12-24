@@ -30,7 +30,7 @@ cmake -S switch/launcher -B out/switch2-launcher -G Ninja -DCMAKE_BUILD_TYPE=Rel
 ninja -C out/switch2-launcher -j "$JOBS"
 mkdir -p "$SD/switch/bo3-nx2" "$SD/bo3-nx2/bin" "$SD/bo3-nx2/game" "$SD/bo3-nx2/dlc"
 cp out/switch2-launcher/bo3-nx2.nro "$SD/switch/bo3-nx2/"
-for t in $TITLES; do cp out/switch2-$t/$t.nro "$SD/bo3-nx2/bin/"; done
+for t in $TITLES; do cp out/switch2-$t/$t*.nro "$SD/bo3-nx2/bin/"; done   # bo3zm2 and bo3zm4: split screen
 if [ "${COPY_GAME:-1}" = 1 ]; then
     echo; echo "==> the disc's files and the packages (several GB; only what is missing)"
     python3 switch/bo3_files.py card "$GAME" "$DLC" "$SD/bo3-nx2"

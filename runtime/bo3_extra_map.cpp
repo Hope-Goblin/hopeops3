@@ -49,6 +49,7 @@ namespace
     // A map's entry: its name, then the interface's strings and pictures.
     constexpr uint32_t kName = 0x00, kIndex = 0x04, kTitle = 0x08, kTitleCaps = 0x0C, kDescription = 0x14,
                        kPlace = 0x20, kPreview = 0x2C, kLoading = 0x30, kFilm = 0x44;
+    constexpr uint32_t kCurrent = 0x84122690;   // the map being played, by name (Engine.GetCurrentMap)
     constexpr char kTheirs[] = "zm_factory", kOurs[] = "zm_kino";
     constexpr char kPreviewName[] = "img_mapvote_zm_kino", kLoadingName[] = "img_loadscreen_zm_kino";
 
@@ -253,6 +254,22 @@ GUEST_HOOK(T_Map_NameOf)
     if (!Present() || !Is(ctx.r3.u32, kOurs)) return;
     Choose(ctx, base, true);
     std::memcpy(At(ctx.r3.u32), kTheirs, sizeof kTheirs);
+}
+
+// (map): its files are asked for. The host has been through T_Lobby_StartMap by
+// now; a player who joined his lobby has only the lobby's name for the map.
+GUEST_HOOK(T_Map_LoadFiles)
+{
+    static uint32_t theirs = 0;
+    if (Present() && Is(ctx.r3.u32, kOurs))
+    {
+        if (!theirs) theirs = String(kTheirs);
+        Choose(ctx, base, true);
+        ctx.r3.u64 = theirs;
+        // The interface makes its HUD by the map's name, and knows no zm_kino's.
+        if (Is(kCurrent, kOurs)) std::memcpy(At(kCurrent), kTheirs, sizeof kTheirs);
+    }
+    GUEST_ORIG(T_Map_LoadFiles)(ctx, base);
 }
 
 // (name): whether there is such a map.

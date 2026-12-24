@@ -23,6 +23,7 @@
 #include <ppc_recomp_shared.h>
 #include "title.h"
 #include "kernel.h"
+#include "../split.h"
 #include "last_error.h"
 #include "objects.h"
 #include "volume.h"
@@ -762,7 +763,7 @@ std::vector<kernel::ContentFile> kernel::DownloadedContentFiles()
 const fs::path& kernel::SaveRoot()
 {
     // Beside the runtime, not inside the game root: the game root is the disc.
-    static const fs::path root = fs::path("saves");
+    static const fs::path root = split::Saves(fs::path("saves"));
     return root;
 }
 

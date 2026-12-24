@@ -20,6 +20,8 @@
 //
 // kyokoxdev/mw2nx did this first for Modern Warfare 2 on the Switch; the shape
 // of it, the process handle's in particular, follows that port.
+#include "../split.h"
+#include "../split_shared.h"
 #include "../guest_memory.h"
 #include "../hang_marks.h"
 #include "../log.h"
@@ -79,6 +81,14 @@ uint8_t* guest::Initialise()
 {
     if (g_base) return g_base;
 
+    // Another player's console: in the first one's block (split.h), zeroed with it.
+    if (split::Index())
+    {
+        g_base = aw_split_memory(split::Index());
+        LOGI("guest base %p: in the first console's block", g_base);
+        return g_base;
+    }
+
     // What this loader lets the process call, for the next port to read.
     u64 hinted[3] = {};
     for (unsigned svc = 0; svc < 0xC0; svc++)
@@ -102,8 +112,13 @@ uint8_t* guest::Initialise()
     // The heap was the launcher's before it was ours: the guest expects fresh
     // memory everywhere. The folded window is never reached.
     const uint64_t apertureEnd = uint64_t(kApertureBase) + (kPhysicalEnd - kPhysicalBase);
-    std::memset(g_base, 0, kApertureBase);
-    std::memset(g_base + apertureEnd, 0, size_t(kSpace - apertureEnd));
+    if (split::On())
+    {
+        std::memset(g_base, 0, size_t(kSpace));
+        aw_split_give_memory(g_base);
+    }
+    else std::memset(g_base, 0, kApertureBase);
+    if (!split::On()) std::memset(g_base + apertureEnd, 0, size_t(kSpace - apertureEnd));
 
     const uint32_t image = uint32_t(PPC_IMAGE_BASE);
     const uint32_t tableBase = uint32_t(PPC_IMAGE_BASE + PPC_IMAGE_SIZE);

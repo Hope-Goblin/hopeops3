@@ -11,6 +11,7 @@ Lines the launcher does not know stay as they are, so the ones under "By hand" c
 | Play with | `MW2_NETWORK` | `none`, `lan`, `server` |
 | Relay server, password | `MW2_SERVER`, `MW2_SERVER_PASSWORD` | `host:port` |
 | Resolution | `MW2_SCALE` | none: 720p; `2`: drawn at 2560x1440, shown at 1080p |
+| Zombies players | `MW2_SPLIT` | none: one; `2`, `3`, `4`: split screen, with `bin/bo3zm2.nro` or `bin/bo3zm4.nro`. A line beginning `P2_`, `P3_` or `P4_` is that player's alone (`P2_MW2_NAME=Ana`) |
 | Picture | `MW2_PICTURE` | none: enhanced; `original` |
 | Edge smoothing | `MW2_FXAA` | `1` |
 | Multisampling | `MW2_NO_MSAA` | none: off; `0`: on |

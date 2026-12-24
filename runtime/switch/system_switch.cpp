@@ -1,5 +1,6 @@
 // The rest of what the runtime needs from Horizon: the start, the end, the
 // applet's messages, the window and the network.
+#include "../split.h"
 #include "horizon.h"
 #include "home.h"
 #include "../log.h"
@@ -301,6 +302,13 @@ void horizon::ApplyDefaults()
     unsetenv("MW2_SCENE_SHARE");
     unsetenv("MW2_RENDER");
     setenv("MW2_SCALE", "1", 0);
+    // Split screen (split.h): a player's part of the window is smaller than one 1280x720 frame,
+    // and what the consoles keep for a frame is shared out among them.
+    if (split::On())
+    {
+        setenv("MW2_SCALE", "1", 1);
+        setenv("MW2_ARENA_MB", split::Players() > 2 ? "160" : "288", 0);
+    }
     // The finished picture in one pass over the window's pixels, out of the
     // surface the title drew it into (gpu/vulkan/display_table.cpp): there
     // was a copy of it, a copy to the renderer's own image, a compute pass

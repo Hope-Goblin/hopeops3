@@ -27,6 +27,7 @@
 #include "install/install.h"
 #include "platform.h"
 #include "run.h"
+#include "split.h"
 #include "adaptive.h"
 #include "report.h"
 #include "settings.h"
@@ -199,6 +200,7 @@ int mw2::Run(int argc, char** argv)
 
     // Before any switch is read, the log's among them.
     const std::string kept = settings::Load(install::Folder(argc, argv) / ".env");
+    split::Settle();
 #ifdef MW2_ANDROID
     // The game folder's .env, for the graphics driver's variables
     // (FD_DEV_FEATURES, TU_DEBUG, ...) and the diagnostic and experiment
@@ -269,8 +271,11 @@ int mw2::Run(int argc, char** argv)
     if (!switchesKept.empty()) LOGI("settings: the game folder's .env gave the run %s", switchesKept.c_str());
 #endif
 #if defined(MW2_SWITCH)
-    horizon::ApplyDefaults();
-    horizon::SetClocks();
+    if (!split::Index())   // the program's, once
+    {
+        horizon::ApplyDefaults();
+        horizon::SetClocks();
+    }
 #endif
     // MW2_DRIVER_ENV="NAME=value;NAME=value": variables for the graphics
     // driver (Mesa's TU_DEBUG, IR3_SHADER_DEBUG, ...), set before Vulkan is.
@@ -445,6 +450,7 @@ int mw2::Run(int argc, char** argv)
     // it starts in the meantime take its cores with them.
     platform::NoteMainThread();
     title_pulse::Start();
+    split::StartOthers(argc, argv);
     fn(ctx, guest::Base());
     LOGI("--------------------------------------------------");
     LOGI("guest returned, r3 = %08X", ctx.r3.u32);

@@ -261,6 +261,33 @@ target_link_options(aw_nx PRIVATE -pthread
     "LINKER:-Map=${CMAKE_BINARY_DIR}/${AW_NX_TITLE}.map")
 set_property(TARGET aw_nx APPEND PROPERTY LINK_DEPENDS "${AW_NX_PPC_LIBRARY}")
 
+# ---- split screen ------------------------------------------------------------
+# Black Ops III's zombies once more for 2 and for 4 players on this console: the same
+# objects, and a copy of them all under other names for every player after the first
+# (runtime/split.h, tools/split_copies.py). The launcher starts the one that is asked for.
+if(AW_NX_TITLE STREQUAL "bo3zm")
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    foreach(player 2 3 4)
+        add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/split_p${player}.o"
+            COMMAND Python3::Interpreter "${ROOT}/tools/split_copies.py" "${CMAKE_BINARY_DIR}/split_p${player}.o" ${player}
+                    "${CMAKE_LINKER}" "${CMAKE_NM}" "${CMAKE_OBJCOPY}" "$<TARGET_OBJECTS:aw_nx>" "${AW_NX_PPC_LIBRARY}"
+            DEPENDS "$<TARGET_OBJECTS:aw_nx>" "${AW_NX_PPC_LIBRARY}" "${ROOT}/tools/split_copies.py"
+            COMMAND_EXPAND_LISTS VERBATIM)
+    endforeach()
+    foreach(players 2 4)
+        set(copies "${CMAKE_BINARY_DIR}/split_p2.o")
+        if(players EQUAL 4)
+            list(APPEND copies "${CMAKE_BINARY_DIR}/split_p3.o" "${CMAKE_BINARY_DIR}/split_p4.o")
+        endif()
+        add_executable(aw_nx_split${players} "$<TARGET_OBJECTS:aw_nx>" ${copies})
+        set_target_properties(aw_nx_split${players} PROPERTIES OUTPUT_NAME "bo3zm${players}" SUFFIX ".elf" LINKER_LANGUAGE CXX)
+        target_link_directories(aw_nx_split${players} PRIVATE "$<TARGET_PROPERTY:aw_nx,LINK_DIRECTORIES>")
+        target_link_options(aw_nx_split${players} PRIVATE -pthread LINKER:--gc-sections LINKER:--wrap=threadCreate
+            LINKER:--wrap=diagAbortWithResult LINKER:--wrap=svcBreak LINKER:--wrap=svcExitProcess)
+        target_link_libraries(aw_nx_split${players} PRIVATE "$<TARGET_PROPERTY:aw_nx,LINK_LIBRARIES>")
+    endforeach()
+endif()
+
 # ---- the homebrew ------------------------------------------------------------
 set(NRO_ICON "${CMAKE_CURRENT_SOURCE_DIR}/icon.jpg")
 if(NOT EXISTS "${NRO_ICON}")
@@ -277,3 +304,9 @@ nx_create_nro(aw_nx
     OUTPUT "${CMAKE_BINARY_DIR}/${AW_NX_TITLE}.nro"
     NACP "${CMAKE_BINARY_DIR}/${AW_NX_TITLE}.nacp"
     ICON "${NRO_ICON}")
+if(AW_NX_TITLE STREQUAL "bo3zm")
+    foreach(players 2 4)
+        nx_create_nro(aw_nx_split${players} OUTPUT "${CMAKE_BINARY_DIR}/bo3zm${players}.nro"
+            NACP "${CMAKE_BINARY_DIR}/${AW_NX_TITLE}.nacp" ICON "${NRO_ICON}")
+    endforeach()
+endif()

@@ -19,7 +19,7 @@ This is an unofficial fan project. It is not made, approved or supported by Acti
 | Campaign | none: the Xbox 360 version never had one |
 | Speed | 57 fps on average in Zombies with Resolution 1080p, Multisampling and Edge smoothing on, and 43 at the lowest: one session, in the converted Kino der Toten, 23 December 2026, before the Enhanced picture. 720p is lighter |
 | Picture | the Xbox 360's, or **Enhanced**: soft shade where surfaces meet, sharper floors and walls at a distance, finer detail |
-| Split screen | none: the Xbox 360 version never had it. Two consoles can play over a local network |
+| Split screen | **Zombies for 2 to 4 players on one console**, which the Xbox 360 version never had. Tested on a PC; its speed on the console is not measured yet |
 | Known faults | the picture can stop for a moment the first time something new is drawn |
 
 ## What you need
@@ -97,6 +97,11 @@ buttons and pictures in files (`switch/launcher/host/host.cpp`).
 
 Before a pull request, run `python3 tools/check_clean.py`. It fails on game files, built programs and keys, and runs on
 every push.
+
+**Split screen.** The Xbox 360 program is compiled for exactly one player. So the split-screen programs hold the whole
+console two or four times over: every symbol of the runtime and of the translated game is copied under another name
+(`tools/split_copies.py`), and each copy has its own memory, threads and renderer. They share the graphics device and the
+window, and play together over the game's own System Link through a queue in memory (`runtime/split.h`).
 
 ## Credits
 

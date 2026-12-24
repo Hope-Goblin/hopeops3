@@ -2,6 +2,8 @@
 #include "arrival.h"
 #include "background_start.h"
 #include "copy_lock.h"
+#include "transport.h"
+#include "../split.h"
 #include "lookup.h"
 #include "transport.h"
 #include "../console.h"
@@ -31,6 +33,7 @@ namespace
     constexpr Backend kLan[] = { { "lan", online::MakeLan }, { nullptr, nullptr } };
     constexpr Backend kServer[] = { { "server", online::MakeServer }, { nullptr, nullptr } };
     constexpr Backend kSteam[] = { { "steam", online::MakeSteam }, { "lan", online::MakeLan }, { nullptr, nullptr } };
+    constexpr Backend kSplit[] = { { "split", [] { return online::MakePlayers(split::MakeTransport()); } }, { nullptr, nullptr } };
     constexpr Backend kNone[] = { { nullptr, nullptr } };
 
     // MW2_NETWORK: what the player chose; none when unset or unknown.
@@ -40,6 +43,7 @@ namespace
     // with none the kernel keeps their sockets on the loopback (kernel/net.cpp).
     const Backend* Chosen()
     {
+        if (split::On()) return kSplit;
         const char* network = env::Text("MW2_NETWORK");
         if (!network || !*network || std::strcmp(network, "none") == 0) return kNone;
         if (std::strcmp(network, "lan") == 0) return kLan;

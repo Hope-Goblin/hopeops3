@@ -1,5 +1,6 @@
 // platform.h for Horizon. Threads are newlib's pthreads, which libnx builds on
 // the kernel's; there are no shared libraries to load.
+#include "../split.h"
 #include "../platform.h"
 #include "../log.h"
 #include "horizon.h"
@@ -52,7 +53,20 @@ namespace
 
     // The title's frame threads, the main thread, the recorder and the
     // texture readers: off the ring consumer's core.
-    u32 PerformanceCores() { return AllCores() & ~0b100u; }
+    // With split screen (split.h) each console's ring consumer has a core of its own as
+    // long as there are cores: the first's 2, the others' 3, 4 and 5.
+    u32 ConsumerCore(int console)
+    {
+        const u32 core = 1u << (2 + console);
+        return (AllCores() & core) ? core : 0b100u;
+    }
+    u32 PerformanceCores()
+    {
+        u32 mask = AllCores();
+        if (split::Players() > 2) return mask;      // too few are left to keep apart
+        for (int console = 0; console < split::Players(); console++) mask &= ~ConsumerCore(console);
+        return mask;
+    }
 
     // The sound's threads, raised above the ring consumer, kept off its core:
     // there a millisecond of theirs every 5.333 stopped the one stage every
@@ -183,7 +197,7 @@ void platform::SetThreadAffinity(ThreadAffinityRole role, uint32_t thread)
     u32 mask = AllCores();
     switch (role)
     {
-    case ThreadAffinityRole::PrimeCore:       ideal = 2; mask = 0b100; break;
+    case ThreadAffinityRole::PrimeCore:       mask = ConsumerCore(split::Index()); ideal = __builtin_ctz(mask); break;
     case ThreadAffinityRole::PerformanceCore:
     case ThreadAffinityRole::MainThread:      ideal = 0; mask = PerformanceCores(); break;
     case ThreadAffinityRole::WorkerCore:

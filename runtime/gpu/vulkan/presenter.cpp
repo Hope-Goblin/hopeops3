@@ -14,6 +14,8 @@
 #include "../../signin.h"
 #include "../../render_size.h"
 #include "../../toast.h"
+#include "../../split.h"
+#include "../../split_shared.h"
 #include "backdrop.h"
 #include "hud.h"
 #include "sharpen.h"
@@ -483,6 +485,7 @@ namespace
         }
         if (!Check(made, "vkCreateInstance")) return false;
         g.instanceVersion = app.apiVersion;
+        aw_split_give_instance(g.instance);
 #if defined(MW2_VULKAN_DYNAMIC)
         // Everything past this point is called through the driver's own
         // entry points rather than a link-time symbol (loader.h).
@@ -855,9 +858,29 @@ namespace
     // is squashed, and the window can be any shape at all. Under MW2_STRETCH=1
     // it fills the window whatever the shapes: a CRT TV fed a widescreen
     // signal shows a 4:3 picture made as wide as that at its own shape.
+    // A player's picture in the player's part of the window (split.h).
+    bool LetterboxFor(int player, render::Size shape, VkOffset3D& from, VkOffset3D& to)
+    {
+        from = to = {};
+        int32_t x = 0, y = 0;
+        uint32_t width = 0, height = 0;
+        if (!shape.width || !shape.height || !aw_split_tile(player, &x, &y, &width, &height)) return false;
+        const uint32_t wide = std::min<uint32_t>(width, uint32_t(uint64_t(height) * shape.width / shape.height));
+        const uint32_t tall = std::min<uint32_t>(height, uint32_t(uint64_t(width) * shape.height / shape.width));
+        from = { x + int32_t((width - wide) / 2), y + int32_t((height - tall) / 2), 0 };
+        to = { from.x + int32_t(wide), from.y + int32_t(tall), 1 };
+        return true;
+    }
+
     void Letterbox(uint32_t imageWidth, uint32_t imageHeight, VkOffset3D& from, VkOffset3D& to)
     {
         const render::Size shape = render::Shown({ imageWidth, imageHeight });
+        if (split::On())
+        {
+            if (!split::Index()) aw_split_window(g.extent.width, g.extent.height);
+            LetterboxFor(split::Index(), shape, from, to);
+            return;
+        }
         const uint32_t frameWidth = shape.width, frameHeight = shape.height;
         if (g.stretch)
         {
@@ -1535,9 +1558,9 @@ namespace
             sharpened.frame = shown.image;
             sharpened.from = { frameFrom.x, frameFrom.y };
             sharpened.to = { frameTo.x, frameTo.y };
-            if (!vk::sharpen::Record(sharpened))
+            if (split::On() || !vk::sharpen::Record(sharpened))
             {
-                const bool bars = blit.dstOffsets[0].x || blit.dstOffsets[0].y;
+                const bool bars = split::On() || blit.dstOffsets[0].x || blit.dstOffsets[0].y;
                 if (bars)
                 {
                     VkClearColorValue black{};
@@ -1552,6 +1575,16 @@ namespace
                 }
                 vkCmdBlitImage(frame.commands, shown.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+                for (int player = 1; player < split::Players(); player++)
+                {
+                    AwSplitPicture theirs{};
+                    if (!aw_split_take(player, &theirs)) continue;
+                    blit.srcOffsets[1] = { int32_t(theirs.width), int32_t(theirs.height), 1 };
+                    if (!LetterboxFor(player, render::Shown({ theirs.width, theirs.height }), blit.dstOffsets[0], blit.dstOffsets[1]))
+                        continue;
+                    vkCmdBlitImage(frame.commands, static_cast<VkImage>(theirs.image), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                   image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+                }
             }
         }
         else
@@ -1610,6 +1643,7 @@ namespace
             vkQueueSubmit(g.queue, 1, &emptySubmit, frame.inFlight);
             return;
         }
+        for (int player = 1; player < split::Players(); player++) aw_split_taken(player);
         // The copy is in the queue ahead of anything the renderer submits from
         // now on, so the renderer may draw over the image, unless it is to be
         // copied again for the next blank.
@@ -2171,7 +2205,8 @@ void vk::ShowWindow()
 
 bool vk::SizeInWindow(uint32_t& width, uint32_t& height)
 {
-    if (!g.extent.width || !g.extent.height || !width || !height) return false;
+    if (!split::Index() && (!g.extent.width || !g.extent.height)) return false;
+    if (!width || !height) return false;
     VkOffset3D from{}, to{};
     Letterbox(width, height, from, to);
     if (to.x <= from.x || to.y <= from.y) return false;
@@ -2182,6 +2217,7 @@ bool vk::SizeInWindow(uint32_t& width, uint32_t& height)
 
 void vk::ShowImage(void* image, uint32_t width, uint32_t height, uint64_t serial)
 {
+    if (split::Index()) { aw_split_show(split::Index(), { image, width, height, serial }); return; }
     if (!g.running.load(std::memory_order_relaxed)) return;
     std::lock_guard lock(g.lock);
     g.finishedNs[serial % Presenter::kFinishTimes].store(Nanoseconds(), std::memory_order_relaxed);
@@ -2202,6 +2238,13 @@ namespace
 
 void vk::WaitUntilTaken(uint64_t serial, bool (*meanwhile)())
 {
+    // Another player's picture: the first one's window takes it. A quarter of a second
+    // without is a window that takes nothing, or a run without one.
+    if (split::Index())
+    {
+        if (serial && aw_split_tile(split::Index(), nullptr, nullptr, nullptr, nullptr)) aw_split_wait(split::Index(), serial, 250);
+        return;
+    }
     if (!serial || !g.running.load(std::memory_order_relaxed)) return;
     const TakenTrace traced(serial);
 #ifdef MW2_ANDROID

@@ -1,0 +1,270 @@
+// What the consoles of a split screen meet in (split_shared.h).
+#include "split_shared.h"
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <map>
+#include <string>
+#include <vector>
+#include <pthread.h>
+
+namespace
+{
+    constexpr int kMost = 4;
+    struct Packet { int from; std::vector<uint8_t> bytes; };
+    struct Console
+    {
+        std::mutex lock;
+        std::condition_variable wake;
+        AwSplitPicture newest{}, shown{}, before{};
+        uint64_t free = 0;              // the last picture the window is through with
+        std::deque<Packet> packets;
+        std::vector<float> sound;       // a ring of what the first console has not mixed yet
+        size_t soundAt = 0, soundHeld = 0;
+        std::map<std::string, std::string> environment;
+        bool environmentMade = false;
+    } g_console[kMost];
+
+    std::mutex g_deviceLock, g_queue;
+    AwSplitDevice g_device{};
+    uint32_t g_windowWidth = 0, g_windowHeight = 0;
+    void* g_cache = nullptr;
+    uint8_t* g_memory = nullptr;
+    std::atomic<int> g_players{ 0 };
+    int g_argc = 0;
+    char** g_argv = nullptr;
+}
+
+extern "C"
+{
+    __attribute__((weak)) int p2_aw_split_run(int, char**);
+    __attribute__((weak)) int p3_aw_split_run(int, char**);
+    __attribute__((weak)) int p4_aw_split_run(int, char**);
+
+    int aw_split_players()
+    {
+        if (const int kept = g_players.load(std::memory_order_relaxed)) return kept;
+        const char* value = std::getenv("MW2_SPLIT");
+        const int asked = value ? std::atoi(value) : 1;
+        const int copies = !p2_aw_split_run ? 1 : !p3_aw_split_run ? 2 : !p4_aw_split_run ? 3 : 4;
+        return asked < 1 ? 1 : asked > copies ? copies : asked;
+    }
+    void aw_split_settle() { g_players.store(aw_split_players()); }
+
+    void aw_split_give_instance(void* instance) { std::lock_guard g(g_deviceLock); g_device.instance = instance; }
+    void aw_split_give_device(void* physical, void* device, uint32_t family)
+    {
+        std::lock_guard g(g_deviceLock);
+        g_device.physical = physical;
+        g_device.device = device;
+        g_device.family = family;
+    }
+    void aw_split_give_cache(void* cache) { std::lock_guard g(g_deviceLock); g_cache = cache; }
+    void* aw_split_cache() { std::lock_guard g(g_deviceLock); return g_cache; }
+    void aw_split_give_memory(uint8_t* base) { std::lock_guard g(g_deviceLock); g_memory = base; }
+
+    // Where a whole 4 GB block is a console's address space (the Switch 2) the title uses
+    // 0x82000000 to 0xC0000000 of it, a gigabyte. The others' lie in the rest: the second's
+    // a gigabyte up, the third's and the fourth's two and one down.
+    uint8_t* aw_split_memory(int index)
+    {
+        std::lock_guard g(g_deviceLock);
+        if (!g_memory) return nullptr;
+        constexpr int64_t kGigabyte = 1ll << 30;
+        static constexpr int64_t kAt[kMost] = { 0, kGigabyte, -2 * kGigabyte, -kGigabyte };
+        return g_memory + kAt[index];
+    }
+
+    void* aw_split_instance() { std::lock_guard g(g_deviceLock); return g_device.instance; }
+    void* aw_split_device() { std::lock_guard g(g_deviceLock); return g_device.device; }
+    std::mutex* aw_split_queue_mutex() { return &g_queue; }
+
+    void aw_split_show(int index, AwSplitPicture picture)
+    {
+        Console& c = g_console[index];
+        std::lock_guard g(c.lock);
+        c.newest = picture;
+    }
+
+    bool aw_split_take(int index, AwSplitPicture* picture)
+    {
+        Console& c = g_console[index];
+        std::lock_guard g(c.lock);
+        if (c.newest.serial > c.shown.serial) c.shown = c.newest;
+        *picture = c.shown;
+        return c.shown.image != nullptr;
+    }
+
+    void aw_split_taken(int index)
+    {
+        Console& c = g_console[index];
+        std::lock_guard g(c.lock);
+        // The one shown may be copied again for the next blank; all before it are free.
+        if (c.shown.serial && c.shown.serial - 1 > c.free) { c.free = c.shown.serial - 1; c.wake.notify_all(); }
+    }
+
+    void aw_split_window(uint32_t width, uint32_t height)
+    {
+        std::lock_guard g(g_deviceLock);
+        g_windowWidth = width;
+        g_windowHeight = height;
+    }
+
+    // Two players: one above the other. Three and four: a quarter each, by rows.
+    bool aw_split_tile(int index, int32_t* x, int32_t* y, uint32_t* width, uint32_t* height)
+    {
+        std::lock_guard g(g_deviceLock);
+        if (!g_windowWidth || !g_windowHeight) return false;
+        if (!x) return true;
+        const int columns = aw_split_players() > 2 ? 2 : 1;
+        constexpr uint32_t kGap = 4;            // between two pictures
+        *width = columns == 2 ? (g_windowWidth - kGap) / 2 : g_windowWidth;
+        *height = (g_windowHeight - kGap) / 2;
+        *x = int32_t((index % columns) * (*width + kGap));
+        *y = int32_t((index / columns) * (*height + kGap));
+        return true;
+    }
+
+    bool aw_split_wait(int index, uint64_t serial, unsigned milliseconds)
+    {
+        Console& c = g_console[index];
+        std::unique_lock g(c.lock);
+        return c.wake.wait_for(g, std::chrono::milliseconds(milliseconds), [&] { return c.free >= serial; });
+    }
+
+    void aw_split_send(int from, int to, const void* bytes, size_t size)
+    {
+        for (int i = 0; i < aw_split_players(); i++)
+        {
+            if (i == from || (to >= 0 && i != to)) continue;
+            Console& c = g_console[i];
+            std::lock_guard g(c.lock);
+            if (c.packets.size() >= 4096) c.packets.pop_front();   // nobody reads: as a network loses them
+            const auto* b = static_cast<const uint8_t*>(bytes);
+            c.packets.push_back({ from, { b, b + size } });
+        }
+    }
+
+    long aw_split_receive(int index, void* bytes, size_t size, int* from)
+    {
+        Console& c = g_console[index];
+        std::lock_guard g(c.lock);
+        if (c.packets.empty()) return -1;
+        const Packet packet = std::move(c.packets.front());
+        c.packets.pop_front();
+        const size_t n = packet.bytes.size() < size ? packet.bytes.size() : size;
+        std::memcpy(bytes, packet.bytes.data(), n);
+        *from = packet.from;
+        return long(n);
+    }
+
+    void aw_split_sound(int index, const float* samples, size_t count)
+    {
+        Console& c = g_console[index];
+        std::lock_guard g(c.lock);
+        constexpr size_t kRoom = 6 * 256 * 16;
+        if (c.sound.empty()) c.sound.resize(kRoom);
+        if (count > kRoom) return;
+        if (c.soundHeld + count > kRoom)          // it runs ahead of the first console's: the oldest goes
+        {
+            const size_t over = c.soundHeld + count - kRoom;
+            c.soundAt = (c.soundAt + over) % kRoom;
+            c.soundHeld -= over;
+        }
+        for (size_t i = 0; i < count; i++) c.sound[(c.soundAt + c.soundHeld + i) % kRoom] = samples[i];
+        c.soundHeld += count;
+    }
+
+    void aw_split_mix(float* samples, size_t count)
+    {
+        for (int i = 1; i < aw_split_players(); i++)
+        {
+            Console& c = g_console[i];
+            std::lock_guard g(c.lock);
+            if (c.soundHeld < count) continue;
+            for (size_t k = 0; k < count; k++) samples[k] += c.sound[(c.soundAt + k) % c.sound.size()];
+            c.soundAt = (c.soundAt + count) % c.sound.size();
+            c.soundHeld -= count;
+        }
+    }
+
+    // A console after the first has the program's environment but for what it is
+    // given for itself: P2_MW2_NAME for the second's MW2_NAME and so on, what it sets
+    // itself, and these.
+    const char* aw_split_getenv(int index, const char* name)
+    {
+        Console& c = g_console[index];
+        {
+            std::lock_guard g(c.lock);
+            if (!c.environmentMade)
+            {
+                c.environmentMade = true;
+                auto& e = c.environment;
+                e["MW2_SPLIT_INDEX"] = std::to_string(index);
+                e["MW2_NO_AUDIO"] = "1";
+                e["MW2_WINDOW"] = "0";              // the window is the first console's
+                e["MW2_LOG_FILE"] = "";             // and so is the log, which is stderr by now
+                e["MW2_CONSOLE"] = "";
+                e["MW2_INPUT_SCRIPT"] = "";
+                e["MW2_INPUT_LIVE"] = "";
+                e["MW2_DUMP_FRAMES"] = "";
+                e["MW2_RUN_SECONDS"] = "";
+                e["MW2_SHOW_FPS"] = "";
+                e["MW2_FINE_TEXTURES"] = "0";       // a part of the window does not show them
+                // The first console's list of shaders is read and not written.
+                if (const char* shaders = std::getenv("MW2_SHADER_CACHE"))
+                {
+                    e["MW2_SHADER_MORE"] = shaders;
+                    e["MW2_SHADER_CACHE"] = std::string(shaders) + ".player" + std::to_string(index + 1);
+                }
+                e["MW2_NAME"] = "Player " + std::to_string(index + 1);
+            }
+            char own[96];
+            std::snprintf(own, sizeof own, "P%d_%s", index + 1, name);
+            if (const char* value = std::getenv(own)) return value;
+            if (const auto at = c.environment.find(name); at != c.environment.end())
+                return at->second.empty() ? nullptr : at->second.c_str();
+        }
+        return std::getenv(name);
+    }
+
+    int aw_split_setenv(int index, const char* name, const char* value, int overwrite)
+    {
+        if (!overwrite && aw_split_getenv(index, name)) return 0;
+        std::lock_guard g(g_console[index].lock);
+        g_console[index].environment.insert_or_assign(name, value);
+        return 0;
+    }
+
+    void aw_split_start(int argc, char** argv)
+    {
+        g_argc = argc;
+        g_argv = argv;
+        static const AwSplitRun runs[] = { p2_aw_split_run, p3_aw_split_run, p4_aw_split_run };
+        for (int i = 1; i < aw_split_players(); i++)
+        {
+            pthread_attr_t attributes;
+            pthread_attr_init(&attributes);
+            pthread_attr_setstacksize(&attributes, 32u << 20);   // as the first console's
+            pthread_t thread;
+            if (pthread_create(&thread, &attributes, [](void* run) -> void* {
+                    reinterpret_cast<AwSplitRun>(run)(g_argc, g_argv);
+                    return nullptr;
+                }, reinterpret_cast<void*>(runs[i - 1])) == 0)
+                pthread_detach(thread);
+        }
+    }
+
+    // The names the second copy and on have for getenv and setenv.
+    char* p2_getenv(const char* name) { return const_cast<char*>(aw_split_getenv(1, name)); }
+    char* p3_getenv(const char* name) { return const_cast<char*>(aw_split_getenv(2, name)); }
+    char* p4_getenv(const char* name) { return const_cast<char*>(aw_split_getenv(3, name)); }
+    int p2_setenv(const char* n, const char* v, int o) { return aw_split_setenv(1, n, v, o); }
+    int p3_setenv(const char* n, const char* v, int o) { return aw_split_setenv(2, n, v, o); }
+    int p4_setenv(const char* n, const char* v, int o) { return aw_split_setenv(3, n, v, o); }
+}

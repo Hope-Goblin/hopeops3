@@ -1,6 +1,7 @@
 // Turn a guest fault or hang into something readable. The recompiled functions
 // are ordinary global symbols named sub_XXXXXXXX, so a host backtrace doubles
 // as the guest call stack.
+#include "split.h"
 #include "crash.h"
 #include "kernel/kernel.h"
 #include "guest_memory.h"
@@ -271,6 +272,10 @@ namespace
     }
 #endif
 
+    // The handler that was there before this one: with split screen (split.h), another
+    // console's of this program, whose memory the fault may be in.
+    struct sigaction g_other{};
+
     void FaultHandler(int sig, siginfo_t* info, void* uctx)
     {
         // A write watchpoint takes the page's faults and steps over them; it is not
@@ -289,6 +294,11 @@ namespace
         // page before it claims a fault, so asking it is safe.
         if (sig == SIGSEGV && gpu::watch::HandleFault(info->si_addr)) return;
         if (sig == SIGTRAP && watchpoint::HandleStep(uctx)) return;
+        if (sig == SIGSEGV && split::On() && (g_other.sa_flags & SA_SIGINFO) && g_other.sa_sigaction != FaultHandler)
+        {
+            const uint8_t* at = static_cast<const uint8_t*>(info->si_addr);
+            if (at < guest::Base() || at >= guest::Base() + 0x100000000ull) { g_other.sa_sigaction(sig, info, uctx); return; }
+        }
         // A thread's stack being written when the unwinder faulted: the walk
         // ends there and the run goes on (unwind_guard.h, case C0062).
         if (sig == SIGILL || sig == SIGSEGV || sig == SIGBUS) unwind_guard::Leave();
@@ -687,7 +697,7 @@ void crash::Install()
     for (size_t i = 0; i < std::size(kFatal); i++)
         sigaction(kFatal[i], kFatal[i] == SIGABRT || kFatal[i] == SIGSYS ? &sent : &sa, &g_before[i]);
 #else
-    sigaction(SIGSEGV, &sa, nullptr);
+    sigaction(SIGSEGV, &sa, &g_other);
     sigaction(SIGBUS,  &sa, nullptr);
     sigaction(SIGILL,  &sa, nullptr);
     sigaction(SIGFPE,  &sa, nullptr);

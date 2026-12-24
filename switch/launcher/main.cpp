@@ -67,9 +67,10 @@ namespace
 
     // In the folder's bin; failing that, in the other folder's (the game's
     // files at the root and its programs beside the launcher, or the reverse).
-    const char* PathOf(Program program)
+    // The zombies for several players on this console are programs of their own (runtime/split.h).
+    const char* PathOf(Program program, int players = 1)
     {
-        const char* name = program == Program::Zombies ? "bo3zm.nro" : "bo3.nro";
+        const char* name = program != Program::Zombies ? "bo3.nro" : players > 2 ? "bo3zm4.nro" : players > 1 ? "bo3zm2.nro" : "bo3zm.nro";
         const std::string relative = std::string("bin/") + name;
         const char* path = home::At(relative.c_str());
         if (home::Exists(path)) return path;
@@ -482,6 +483,10 @@ namespace
                   "Switch letters: the button a prompt names is the one with that letter, so A confirms and B goes back. "
                   "Xbox positions: the button in the same place as on an Xbox controller, so B confirms.",
                   "Player", { { "", "Switch letters" }, { "positions", "Xbox positions" } }, "" },
+                { "MW2_SPLIT", "Zombies players",
+                  "Split screen for 2 to 4 players on this console, a controller each. Choose Play, then wait until every name "
+                  "is in the lobby before you start: the other players join by themselves.",
+                  "Player", { { "", "1" }, { "2", "2, split screen" }, { "3", "3, split screen" }, { "4", "4, split screen" } }, "" },
                 { "MW2_NETWORK", "Play with",
                   "Local network finds other consoles running this port near you, in Find LAN Game. Online does the same "
                   "through a relay server. Off plays alone or with the game's own bots.",
@@ -586,6 +591,8 @@ namespace
         void Hush() { status.clear(); }
         bool Message() const { return !status.empty() && Now() <= statusUntil; }
 
+        int SplitPlayers() const { return std::atoi(env.Get("MW2_SPLIT", "").c_str()); }
+
         // What stands in the way of a start, in the player's words; "" for nothing.
         std::string Obstacle(Program program) const
         {
@@ -595,7 +602,7 @@ namespace
                        ", or use Help and tools to install them from a disc image.";
             if (!found.UpdateReady())
                 return std::string("Title update 8 and Compatibility Packs 1 and 2 are needed. Copy them to ") + DlcFolder() + ".";
-            if (!IsFile(PathOf(program))) return std::string(PathOf(program)) + " is missing: copy the port's files to the SD card again.";
+            if (!IsFile(PathOf(program, SplitPlayers()))) return std::string(PathOf(program, SplitPlayers())) + " is missing: copy the port's files to the SD card again.";
             if (!envHasNextLoad()) return "This loader cannot start another program. Start the port from the Homebrew Menu.";
             if (!console.application || console.memory < kLeastMemory)
                 return "Not enough memory: the Homebrew Menu was opened as an applet. Quit, open it by holding R while starting a "
@@ -607,7 +614,7 @@ namespace
         // the player chose nothing, then hbloader is told what to load.
         bool Start(Program program)
         {
-            const char* const path = PathOf(program);
+            const char* const path = PathOf(program, SplitPlayers());
             if (!Obstacle(program).empty())
             {
                 // The home screen says what it is.
@@ -1041,7 +1048,7 @@ namespace
         void DrawSettings()
         {
             DrawHeader("SETTINGS", "Saved as you change them. The game reads them when it starts.");
-            constexpr float kTop = 158, kRow = 47, kSideAt = 1150, kWide = kSideAt - 32 - kLeft;
+            constexpr float kTop = 158, kRow = 44, kSideAt = 1150, kWide = kSideAt - 32 - kLeft;
             Marker(kLeft, kTop + marker * kRow, kWide, kRow);
             for (size_t i = 0; i < settings.size(); i++)
             {
