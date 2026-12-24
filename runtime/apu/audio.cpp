@@ -7,6 +7,8 @@
 // still runs at the nominal rate either way, because the title's sound state
 // machines advance inside it and a silent run must still finish its sounds.
 #include <ppc_recomp_shared.h>
+#include "../split.h"
+#include "../split_shared.h"
 #include "audio.h"
 #include "../audio_cushion.h"
 #include "../diagnostics.h"
@@ -573,6 +575,21 @@ void apu::audio::SubmitFrame(uint32_t handle, uint32_t samplesGuestAddress)
     if ((handle & 0xFFFF0000u) != kHandleTag || i >= kMaxClients || !samplesGuestAddress) return;
     g_frames++;
     Dump(samplesGuestAddress);
+    // Another player's console has no output of its own: the first one plays its frames with its own.
+    if (split::Index())
+    {
+        if (i || !split::InMatch()) return;
+        const uint32_t* const planes = reinterpret_cast<const uint32_t*>(guest::Base() + guest::Fold(samplesGuestAddress));
+        alignas(16) float mixed[kFrameFloats];
+        for (uint32_t s = 0; s < kSamplesPerChannel; s++)
+            for (uint32_t c = 0; c < kChannels; c++)
+            {
+                const uint32_t bits = __builtin_bswap32(planes[c * kSamplesPerChannel + s]);
+                std::memcpy(&mixed[s * kChannels + c], &bits, 4);
+            }
+        aw_split_sound(split::Index(), mixed, kFrameFloats);
+        return;
+    }
     // The game is away and kept going: nobody hears it. The sink's stream is
     // paused (android::audio::SetPaused), so the frame would sit in its ring
     // until the ring is full; it is dropped here, and the mixer's frame was
@@ -615,6 +632,7 @@ void apu::audio::SubmitFrame(uint32_t handle, uint32_t samplesGuestAddress)
         // console sent them to the headset (kernel/voice.cpp). Into the
         // first client's frames only, or two clients would play them twice.
         if (i == 0) kernel::voice::Mix(out, kSamplesPerChannel, kChannels);
+        if (i == 0 && split::On()) aw_split_mix(out, kFrameFloats);
         sink::Write(out, kSamplesPerChannel);
     }
     return;
@@ -639,6 +657,7 @@ void apu::audio::SubmitFrame(uint32_t handle, uint32_t samplesGuestAddress)
     // sent them to the headset (kernel/voice.cpp). Into the first client's
     // frames only, or two clients would play them twice.
     if (i == 0) kernel::voice::Mix(out, kSamplesPerChannel, kChannels);
+    if (i == 0 && split::On()) aw_split_mix(out, kFrameFloats);
     if (!SDL_PutAudioStreamData(g_stream, out, int(kFrameBytes)))
     {
         static bool warned = false;

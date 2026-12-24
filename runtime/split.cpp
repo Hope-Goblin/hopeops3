@@ -138,6 +138,79 @@ GUEST_HOOK(T_Lua_Failed)
     GUEST_ORIG(T_Lua_Failed)(ctx, base);
 }
 
+// What the title's thread tells the sound's (SND_COMMAND_*). With several consoles in one
+// room each sound is one console's to play (split_shared.h); the music, the ambience and what
+// loops at a place stay the first one's.
+namespace
+{
+    constexpr uint32_t kPlay = 2, kListener = 8, kFreePlayback = 56;
+    constexpr uint32_t kFirstOnly[] = { 23, 25, 41, 44, 45, 46, 49, 57 };   // loops and lines at a place, music, rooms
+    constexpr uint32_t kBack = 0x82CBA638;                              // the queue the sound's thread answers in
+
+    void Floats(uint32_t address, float (&out)[3])
+    {
+        for (int i = 0; i < 3; i++) { const uint32_t v = Word(address + 4 * uint32_t(i)); std::memcpy(&out[i], &v, 4); }
+    }
+}
+GUEST_HOOK(T_Snd_Queue)
+{
+    const uint32_t command = ctx.r4.u32, data = ctx.r6.u32;
+    static const bool every = diag::Flag("MW2_SPLIT_SOUND_ALL");   // each console plays all it has
+    if (split::On() && data && !every)
+    {
+        float at[3];
+        static const bool traceAll = diag::Flag("MW2_SPLIT_SOUND_TRACE");
+        if (traceAll && command != kPlay && command != kListener && command != 21 && command != 22 && command != 32 && command != 52 && command != 59)
+        {
+            char line[300]; int n = 0;
+            for (uint32_t i = 0; i < ctx.r5.u32 && i < 80; i += 4) n += std::snprintf(line + n, sizeof line - size_t(n), " %08X", Word(data + i));
+            LOGI("sndc %d: cmd %u size %u:%s", g_index + 1, command, ctx.r5.u32, n ? line : "");
+        }
+        if (command == kListener)
+        {
+            Floats(data + 40, at);
+            aw_split_listener(g_index, Word(data) >> 20, split::InMatch() ? at : nullptr);
+        }
+        else if (command == kPlay)
+        {
+            Floats(data + 16, at);
+            static const bool trace = diag::Flag("MW2_SPLIT_SOUND_TRACE");
+            const bool plays = aw_split_plays(g_index, Word(data + 8) >> 20, at, Word(data + 40));
+            if (trace) LOGI("snd %d: %s %03X id %X %08X at %.0f %.0f %.0f", g_index + 1, plays ? "plays" : "leaves", Word(data + 8) >> 20, Word(data),
+                            Word(data + 40), at[0], at[1], at[2]);
+            if (!plays)
+            {
+                // What waits for it to end is told that it has.
+                if (const uint32_t playback = Word(data))
+                {
+                    const PPCContext saved = ctx;
+                    const uint32_t cell = (saved.r1.u32 - 0x100) & ~0xFu, v = __builtin_bswap32(playback);
+                    std::memcpy(base + cell, &v, 4);
+                    ctx.r1.u64 = (saved.r1.u32 - 0x400) & ~0xFu;
+                    ctx.r3.u64 = kBack;
+                    ctx.r4.u64 = kFreePlayback;
+                    ctx.r5.u64 = 4;
+                    ctx.r6.u64 = cell;
+                    ctx.r7.u64 = 1;
+                    GUEST_ORIG(T_Snd_Queue)(ctx, base);
+                    ctx = saved;
+                }
+                ctx.r3.u64 = 1;
+                return;
+            }
+        }
+        else if (g_index)
+            for (const uint32_t first : kFirstOnly)
+                if (command == first) { ctx.r3.u64 = 1; return; }
+    }
+    GUEST_ORIG(T_Snd_Queue)(ctx, base);
+}
+
+bool split::InMatch()
+{
+    const uint32_t name = Word(0x84122690);   // the map being played: zm_factory, mp_sector, core_frontend
+    return (name >> 8) == 0x7A6D5F || (name >> 8) == 0x6D705F;
+}
 bool split::Joined() { return !g_index || State(1) != 0; }
 
 void split::Frame(PPCContext& ctx, uint8_t* base)
@@ -186,5 +259,6 @@ uint16_t split::Buttons()
 #else
 void split::Frame(PPCContext&, uint8_t*) {}
 uint16_t split::Buttons() { return 0; }
+bool split::InMatch() { return true; }
 bool split::Joined() { return true; }
 #endif

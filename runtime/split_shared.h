@@ -39,7 +39,13 @@ extern "C"
     void aw_split_send(int from, int to, const void* bytes, size_t size);
     long aw_split_receive(int index, void* bytes, size_t size, int* from);
 
-    // Sound: the others' frames, summed into the first one's.
+    // Sound: each heard once, out of one console. Where console `index`'s player hears from
+    // (`client` is his number in the match), and whether a sound is that console's to play: a
+    // player's own from his console, one at a place from the nearest player's, any other from
+    // the first that has it. No place to hear from: he is in the menus.
+    void aw_split_listener(int index, uint32_t client, const float* at);
+    bool aw_split_plays(int index, uint32_t entity, const float* at, uint32_t sound);
+    // And the others' frames, summed into the first one's.
     void aw_split_sound(int index, const float* samples, size_t count);
     void aw_split_mix(float* samples, size_t count);
 

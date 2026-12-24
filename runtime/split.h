@@ -34,6 +34,7 @@ namespace split
     // Once a frame on the title's main thread: a console after the first presses its
     // way to the menu and joins the first one's lobby, and again whenever it is out of it.
     void Frame(PPCContext& ctx, uint8_t* base);
+    bool InMatch();                      // the map loaded is one to play on, not the menus'
     bool Joined();                       // in the first one's lobby or its match: the pad is the player's
     uint16_t Buttons();                  // what Frame is pressing now
     // The first console's start is through: the others start beside it.

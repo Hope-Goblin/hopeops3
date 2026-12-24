@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <iterator>
 #include <map>
 #include <string>
 #include <vector>
@@ -26,9 +27,16 @@ namespace
         std::deque<Packet> packets;
         std::vector<float> sound;       // a ring of what the first console has not mixed yet
         size_t soundAt = 0, soundHeld = 0;
+        bool soundOn = false;
         std::map<std::string, std::string> environment;
         bool environmentMade = false;
     } g_console[kMost];
+
+    using Clock = std::chrono::steady_clock;
+    std::mutex g_earsLock;
+    struct Ears { uint32_t client; float at[3]; Clock::time_point heard; } g_ears[kMost]{};
+    struct Said { uint32_t sound; int index; Clock::time_point when; } g_said[32]{};
+    unsigned g_saidAt = 0;
 
     std::mutex g_deviceLock, g_queue;
     AwSplitDevice g_device{};
@@ -163,14 +171,54 @@ extern "C"
         return long(n);
     }
 
+    void aw_split_listener(int index, uint32_t client, const float* at)
+    {
+        std::lock_guard g(g_earsLock);
+        g_ears[index] = {};
+        if (at) g_ears[index] = { client, { at[0], at[1], at[2] }, Clock::now() };
+    }
+
+    bool aw_split_plays(int index, uint32_t entity, const float* at, uint32_t sound)
+    {
+        const auto now = Clock::now();
+        std::lock_guard g(g_earsLock);
+        const auto hears = [&](int i) { return g_ears[i].heard != Clock::time_point{} && now - g_ears[i].heard < std::chrono::seconds(10); };
+        if (!hears(index)) return index == 0;                       // the menus: the first console's
+        for (int i = 0; i < aw_split_players(); i++)
+            if (hears(i) && g_ears[i].client == entity) return i == index;
+        if (at[0] != 0 || at[1] != 0 || at[2] != 0)
+        {
+            int nearest = index;
+            float least = 0;
+            bool first = true;
+            for (int i = 0; i < aw_split_players(); i++)
+            {
+                if (!hears(i)) continue;
+                const float x = at[0] - g_ears[i].at[0], y = at[1] - g_ears[i].at[1], z = at[2] - g_ears[i].at[2];
+                const float far = x * x + y * y + z * z;
+                if (first || far < least) { least = far; nearest = i; first = false; }
+            }
+            return nearest == index;
+        }
+        if (entity == 0x3FE) return index == 0;                     // the world's, everywhere: music
+        // At no place: the announcer, a jingle, a mark on the interface. Every console is told
+        // of the ones for all, within a frame or two of each other.
+        for (Said& said : g_said)
+            if (said.sound == sound && now - said.when < std::chrono::milliseconds(400)) return said.index == index;
+        g_said[g_saidAt++ % std::size(g_said)] = { sound, index, now };
+        return true;
+    }
+
+    // Two frames are gathered before a console is heard, and again when it has fallen behind;
+    // one that runs ahead has its oldest let go.
     void aw_split_sound(int index, const float* samples, size_t count)
     {
         Console& c = g_console[index];
         std::lock_guard g(c.lock);
-        constexpr size_t kRoom = 6 * 256 * 16;
+        constexpr size_t kRoom = 6 * 256 * 8;
         if (c.sound.empty()) c.sound.resize(kRoom);
         if (count > kRoom) return;
-        if (c.soundHeld + count > kRoom)          // it runs ahead of the first console's: the oldest goes
+        if (c.soundHeld + count > kRoom)
         {
             const size_t over = c.soundHeld + count - kRoom;
             c.soundAt = (c.soundAt + over) % kRoom;
@@ -178,6 +226,7 @@ extern "C"
         }
         for (size_t i = 0; i < count; i++) c.sound[(c.soundAt + c.soundHeld + i) % kRoom] = samples[i];
         c.soundHeld += count;
+        if (c.soundHeld >= 2 * count) c.soundOn = true;
     }
 
     void aw_split_mix(float* samples, size_t count)
@@ -186,11 +235,13 @@ extern "C"
         {
             Console& c = g_console[i];
             std::lock_guard g(c.lock);
-            if (c.soundHeld < count) continue;
+            if (c.soundHeld < count) c.soundOn = false;
+            if (!c.soundOn) continue;
             for (size_t k = 0; k < count; k++) samples[k] += c.sound[(c.soundAt + k) % c.sound.size()];
             c.soundAt = (c.soundAt + count) % c.sound.size();
             c.soundHeld -= count;
         }
+        for (size_t k = 0; k < count; k++) samples[k] = samples[k] > 1 ? 1 : samples[k] < -1 ? -1 : samples[k];
     }
 
     // A console after the first has the program's environment but for what it is

@@ -19,6 +19,7 @@ The first public version, on bo3-recomp `9655af3`.
 - Copies the driver gave to its copy engine are drawn instead, above all the shadow map's (`MW2_COPY_DRAWN`).
 - A converted map can bring its textures at their full size, outside the console's memory (`MW2_FINE_TEXTURES`).
 - Split screen in Zombies for 2 to 4 players on one console (`MW2_SPLIT`, the launcher's Zombies players).
+  Every player's own sounds are heard, and shared ones once.
 - A converted map can be joined over the network as well as hosted.
 - The launcher has something kind for you to do, a different one each time.
 - The log times each part of the picture.

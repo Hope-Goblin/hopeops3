@@ -101,7 +101,8 @@ every push.
 **Split screen.** The Xbox 360 program is compiled for exactly one player. So the split-screen programs hold the whole
 console two or four times over: every symbol of the runtime and of the translated game is copied under another name
 (`tools/split_copies.py`), and each copy has its own memory, threads and renderer. They share the graphics device and the
-window, and play together over the game's own System Link through a queue in memory (`runtime/split.h`).
+window, and play together over the game's own System Link through a queue in memory (`runtime/split.h`). Each
+copy mixes its own sound and the first adds them up; a sound for all, or at a place, is played by one copy only.
 
 ## Credits
 
