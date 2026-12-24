@@ -17,6 +17,8 @@ This repository is licensed under the GPL-3.0-only ([LICENSE](LICENSE)), as are 
 | [QR Code generator](https://www.nayuki.io/page/qr-code-generator-library) by Project Nayuki | `switch/launcher/third_party/qrcodegen/` | MIT (in the file) |
 | [libnx](https://github.com/switchbrew/libnx), and libounce and libkaihen from [ounce-devkit](https://github.com/ouncebrew/ounce-devkit) | fetched into the toolchain's image | see ounce-devkit and libnx (ISC) |
 | Mesa's NVK, as OunceVK in ounce-devkit | fetched into the toolchain's image | MIT |
+| [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) 2.28 from devkitPro's portlibs: the launcher's connection to GitHub | fetched into the toolchain's image | Apache-2.0 or GPL-2.0-or-later |
+| Mozilla's list of certificate authorities, from Ubuntu's ca-certificates | fetched into the toolchain's image, and built into the launcher | MPL-2.0 |
 | zlib, zstd, expat from devkitPro's portlibs | fetched into the toolchain's image | zlib; BSD-3-Clause; MIT |
 
 The launcher's pictures and icon are made by `switch/launcher/scenery.cpp` and are this project's own.

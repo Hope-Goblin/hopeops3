@@ -12,6 +12,7 @@
 #include "kindness.h"
 #include "report.h"
 #include "scenery.h"
+#include "update.h"
 #include "../../runtime/switch/home.h"
 #include "third_party/qrcodegen/qrcodegen.h"
 
@@ -50,6 +51,12 @@ namespace
 #define AW_NX_PROJECT_URL ""
 #endif
     constexpr const char* kProjectUrl = AW_NX_PROJECT_URL;
+    // The launcher itself, as the Homebrew Menu started it: what an update replaces.
+#if defined(__SWITCH2__)
+    std::string g_program = "sdmc:/switch/bo3-nx2/bo3-nx2.nro";
+#else
+    std::string g_program = "sdmc:/switch/bo3-nx/bo3-nx.nro";
+#endif
     // The launcher's own lines in .env; the runtime reads only MW2_ ones, and
     // these become them at a start.
     constexpr const char* kLogKey = "BO3NX_LOG";
@@ -393,7 +400,7 @@ namespace
 
     private:
         enum class Screen { Home, Settings, Tools, Report, About };
-        enum class Action { Multiplayer, Zombies, Settings, Tools, Quit, Install, Report, About, Back };
+        enum class Action { Multiplayer, Zombies, Settings, Tools, Quit, Install, Update, Report, About, Back };
         struct Entry
         {
             Action action;
@@ -428,6 +435,7 @@ namespace
         Color statusColor = kWarn;
         double statusUntil = 0;
         bool leaving = false;
+        update::Release newer;      // found by Check for updates; none: not asked, or this is the newest
         float lit[kHomeEntries] = {}, alarm = 0, marker = 0, toolMarker = 0, turn = 1;
         double last = 0, clock = 0, turned = 0, heldSince = 0, heldNext = 0;
         u64 heldKey = 0;
@@ -691,6 +699,12 @@ namespace
                   images.empty() ? "No image found" : images.size() == 1 ? "1 image found" : std::to_string(images.size()) + " images found",
                   "Copies the game's files out of an .iso of your own disc, put in sdmc:/bo3-nx. A file that large needs an "
                   "exFAT card. Once it is done the image can be deleted." },
+                { Action::Update, "Check for updates", newer.version.empty() ? "" : "Get " + newer.version,
+                  newer.version.empty()
+                      ? "Asks the project's page on GitHub for a newer launcher. Nothing is asked until you press A, and nothing is replaced "
+                        "until you press it again."
+                      : "Version " + newer.version + " is out, and this is " AW_NX_VERSION ". Press A to replace this launcher. The game's "
+                        "programs are made on your PC: download the new version there and build it again to update them." },
                 { Action::Report, "Report a problem", "",
                   "Writes report.txt: this console's versions, what is on the SD card, your settings without the relay "
                   "password, and the end of the game's log." },
@@ -744,6 +758,7 @@ namespace
                 break;
             }
             case Action::Install: Install(); break;
+            case Action::Update: Update(); break;
             case Action::About: Go(Screen::About); break;
             default: Go(Screen::Home); break;
             }
@@ -752,6 +767,47 @@ namespace
         void StepPage(u64 down)
         {
             if (down & (HidNpadButton_B | HidNpadButton_A | HidNpadButton_Plus)) Go(Screen::Tools);
+        }
+
+        // First asks what the newest version is; with one found, puts it in this
+        // launcher's place and starts it.
+        void Update()
+        {
+            const bool replace = !newer.version.empty();
+            double drawn = -1;
+            const auto going = [&](uint64_t at, uint64_t total) {
+                padUpdate(&pad);
+                if ((padGetButtonsDown(&pad) & HidNpadButton_B) || !appletMainLoop()) return false;
+                if (const double now = Now(); now - drawn >= 0.1)
+                {
+                    drawn = now;
+                    ShowProgress(replace ? "Downloading version " + newer.version : "Asking GitHub", replace ? at : 0, replace ? total : 0, "", "UPDATE");
+                }
+                return true;
+            };
+            going(0, 0);
+            if (!replace)
+            {
+                update::Release latest;
+                const size_t slash = g_program.rfind('/');
+                const std::string error = update::Latest(kProjectUrl, slash == std::string::npos ? g_program : g_program.substr(slash + 1), latest, going);
+                if (error == "stopped") Say(kWarn, "Stopped.");
+                else if (!error.empty()) Say(kBad, error);
+                else if (!update::Newer(latest.version, AW_NX_VERSION)) Say(kGood, "You have the newest version, " AW_NX_VERSION ".");
+                else
+                {
+                    newer = latest;
+                    Say(kGood, "Version " + newer.version + " is out. Press A to get it.");
+                }
+                return;
+            }
+            const std::string error = update::Install(newer, g_program, going);
+            if (error == "stopped") { Say(kWarn, "Stopped. Nothing was changed."); return; }
+            if (!error.empty()) { Say(kBad, error); return; }
+            const std::string argv = "\"" + g_program + "\"";
+            if (R_SUCCEEDED(envSetNextLoad(g_program.c_str(), argv.c_str()))) { leaving = true; return; }
+            newer = {};
+            Say(kGood, "The launcher is updated. Quit and open it again.");
         }
 
         // The disc's image in sdmc:/bo3-nx copied out whole. The screen shows how
@@ -1190,7 +1246,7 @@ namespace
             item("Switch 2 groundwork", "HDErick (aw-nx2), brendongl (blur-nx) and ouncebrew (ounce-devkit)");
             item("Console toolchain", "devkitPro and libnx");
             item("Fonts", "Chakra Petch and Barlow, under the SIL Open Font License");
-            item("Text and codes", "stb_truetype by Sean Barrett, QR Code generator by Project Nayuki");
+            item("Text and codes", "stb_truetype by Sean Barrett, QR Code generator by Project Nayuki, mbed TLS");
             y += 12;
             draw.Rect(kLeft, y, kRight - kLeft, 1, kFaint, 0.7f);
             Paragraphs(kLeft, y + 26, 1500,
@@ -1200,14 +1256,14 @@ namespace
             DrawFooter({ { "B", "Back" } });
         }
 
-        void ShowProgress(const std::string& what, uint64_t at, uint64_t total, const std::string& file)
+        void ShowProgress(const std::string& what, uint64_t at, uint64_t total, const std::string& file, const char* title = "INSTALL")
         {
             const double now = Now();
             clock += std::min(0.1, now - last);
             last = now;
             display.frame.pixels = backdrop.pixels;
             Embers();
-            DrawHeader("INSTALL", "Keep the console awake until it is done.");
+            DrawHeader(title, "Keep the console awake until it is done.");
             draw.Text(Font::Label, 40, kLeft, 390, Canvas::Fit(Font::Label, 40, kRight - kLeft, what), kWhite);
             const float part = total ? float(double(at) / double(total)) : 0;
             draw.Rect(kLeft, 480, kRight - kLeft, 14, { 40, 42, 46 });
@@ -1215,7 +1271,8 @@ namespace
             if (total)
             {
                 char line[96];
-                std::snprintf(line, sizeof line, "%.1f of %.1f GB", double(at) / 1e9, double(total) / 1e9);
+                std::snprintf(line, sizeof line, total < 100000000 ? "%.1f of %.1f MB" : "%.1f of %.1f GB", double(at) / (total < 100000000 ? 1e6 : 1e9),
+                              double(total) / (total < 100000000 ? 1e6 : 1e9));
                 draw.Text(Font::Body, 27, kLeft, 516, line, kText);
                 std::snprintf(line, sizeof line, "%d%%", int(part * 100));
                 draw.Text(Font::Title, 34, kRight, 511, line, kWhite, 1, Align::Right);
@@ -1252,8 +1309,10 @@ namespace
     };
 }
 
-int main(int, char**)
+int main(int argc, char** argv)
 {
+    // Not a name a cable sent it under (nxlink), which is no file.
+    if (argc > 0 && argv[0] && std::strstr(argv[0], ".nro") && IsFile(argv[0])) g_program = argv[0];
     Display display;
     if (!display.Open()) return 1;
     // Any controller: a pad's player number is wherever the system put it.

@@ -3,7 +3,7 @@
 # to be copied to the root of the SD card.
 #   GAME=<disc .iso or folder> DLC=<Content/0000000000000000/4156091D> switch/build_bo3.sh
 #   TITLES="bo3 bo3zm"   the multiplayer, the zombies (default: both)
-#   PROJECT_URL=<url>    where the launcher's Report a problem sends the player (default: nowhere)
+#   PROJECT_URL=<url>    a fork's own page: where problems are reported, and updates looked for
 #   COPY_GAME=0          the programs alone, without the game's files (several GB)
 #   JOBS=<n>             parallel compiles (default 2: a recompiled file takes 1-2 GB)
 # Needs devkitPro with ouncebrew/ounce-devkit, clang 20, CMake, Ninja, Python 3.
@@ -26,7 +26,7 @@ for t in $TITLES; do
 done
 echo; echo "==> the launcher"
 cmake -S switch/launcher -B out/switch2-launcher -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$SW2" \
-    -DAW_NX_PROJECT_URL="${PROJECT_URL:-}" > /dev/null
+    ${PROJECT_URL:+-DAW_NX_PROJECT_URL="$PROJECT_URL"} > /dev/null
 ninja -C out/switch2-launcher -j "$JOBS"
 mkdir -p "$SD/switch/bo3-nx2" "$SD/bo3-nx2/bin" "$SD/bo3-nx2/game" "$SD/bo3-nx2/dlc"
 cp out/switch2-launcher/bo3-nx2.nro "$SD/switch/bo3-nx2/"

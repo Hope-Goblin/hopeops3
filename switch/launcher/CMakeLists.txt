@@ -17,17 +17,30 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION" AW_NX_VERSION LIMIT_COUNT 
 # from an earlier release takes the new version with the update.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION")
 
-add_executable(launcher main.cpp canvas.cpp scenery.cpp content.cpp disc.cpp report.cpp fonts.S third_party/qrcodegen/qrcodegen.c)
+add_executable(launcher main.cpp canvas.cpp scenery.cpp content.cpp disc.cpp report.cpp update.cpp fonts.S roots.S third_party/qrcodegen/qrcodegen.c)
 # The picture is drawn by the processor, sixty times a second.
 set_source_files_properties(canvas.cpp scenery.cpp main.cpp PROPERTIES COMPILE_OPTIONS "-O3")
 set_source_files_properties(fonts.S PROPERTIES COMPILE_OPTIONS "-Wa,-I${CMAKE_CURRENT_SOURCE_DIR}"
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/fonts/ChakraPetch-Bold.ttf")
 # Where this build's faults are reported: shown, with a QR code, by Report a
-# problem. Empty: the report is only written.
-set(AW_NX_PROJECT_URL "" CACHE STRING "The repository this build comes from")
+# problem, and where Check for updates looks. Empty: the report is only written.
+set(AW_NX_PROJECT_URL "https://github.com/hopegoblin-cr/hopeops3" CACHE STRING "The repository this build comes from")
 target_compile_definitions(launcher PRIVATE AW_NX_VERSION="${AW_NX_VERSION}"
     AW_NX_PROJECT_URL="${AW_NX_PROJECT_URL}")
 target_compile_options(launcher PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra>)
+# Check for updates: mbed TLS, and the certificate authorities of the machine
+# that builds.
+set(AW_NX_ROOTS "/etc/ssl/certs/ca-certificates.crt" CACHE FILEPATH "Certificate authorities to trust, PEM")
+if(NOT EXISTS "${AW_NX_ROOTS}")
+    message(FATAL_ERROR "No ${AW_NX_ROOTS}: install ca-certificates, or give AW_NX_ROOTS")
+endif()
+get_filename_component(AW_NX_ROOTS_FOLDER "${AW_NX_ROOTS}" DIRECTORY)
+set_source_files_properties(roots.S PROPERTIES COMPILE_OPTIONS "-Wa,-I${AW_NX_ROOTS_FOLDER}" OBJECT_DEPENDS "${AW_NX_ROOTS}")
+# Only the C library is used by it, so the first Switch's (devkitPro's switch-mbedtls) serves both.
+find_path(AW_NX_MBEDTLS mbedtls/ssl.h PATHS "$ENV{DEVKITPRO}/portlibs/switch/include" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+set_source_files_properties(update.cpp PROPERTIES COMPILE_OPTIONS "-idirafter;${AW_NX_MBEDTLS}")
+target_link_libraries(launcher PRIVATE "${AW_NX_MBEDTLS}/../lib/libmbedtls.a" "${AW_NX_MBEDTLS}/../lib/libmbedx509.a"
+    "${AW_NX_MBEDTLS}/../lib/libmbedcrypto.a")
 target_link_options(launcher PRIVATE "LINKER:--gc-sections")
 
 # AW_NX_ICON: a 256x256 JPEG of the player's own for the Homebrew Menu

@@ -1,5 +1,12 @@
 # Changes
 
+## 0.5.1
+
+- The launcher can look for a newer version of itself on GitHub and install it (Help and tools > Check for updates). It
+  goes online only when asked, trusts only a checked connection to GitHub, and replaces the launcher only when the
+  download matches the checksum GitHub gives. The game's programs still come from your own build.
+- Report a problem shows this project's page.
+
 ## 0.5.0
 
 The first public version, on bo3-recomp `9655af3`.
