@@ -137,8 +137,10 @@ Zombies for 2 to 4 players on one console, which the Xbox 360 version never had.
 
 1. Give each player a full controller: a Pro Controller or a pair of Joy-Con. One Joy-Con on its side has too few buttons.
 2. In the launcher: **Settings > Zombies players**, then 2, 3 or 4.
-3. Start **Zombies**. Player 1 chooses Play, and the others come to the lobby **by themselves**. Wait until every name is
-   there, then start.
+3. Start **Zombies** and wait. The lobby opens and the others join it **by themselves**. When every name is there, player 1
+   picks the map and starts.
+
+Do not choose **Multiplayer** in the game's menu here: that is the other game mode, which has no split screen.
 
 It is new: it works in the test version on a PC, and nobody has measured its speed on a Switch 2 yet. Try 2 players first.
 

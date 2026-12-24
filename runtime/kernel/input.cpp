@@ -815,7 +815,8 @@ PPC_FUNC(__imp__XamInputGetState)
             // The diagnostic input script presses on top of the pad, as on the
             // desktop: a measurement run is the same path twice with no hand
             // on the screen.
-            if (!split::Joined()) { pad = {}; pad.buttons = split::Buttons(); }
+            if (!split::Joined()) { pad = {}; pad.buttons = 0; }
+            if (user == 0) pad.buttons |= split::Buttons();
             pad.buttons |= ScriptedButtons(user & 3);
             // The sign-in screen's bookkeeping: which controller pressed last
             // is the one the title's "Do you wish to sign in?" is answered
@@ -873,9 +874,9 @@ PPC_FUNC(__imp__XamInputGetState)
 #ifdef MW2_USE_SDL
     if (user >= 4) { *out = XInputState{}; ctx.r3.u64 = X_ERROR_DEVICE_NOT_CONNECTED; return; }
     SDL_Gamepad* pad = PadFor(user);
-    const uint16_t elsewhere = uint16_t((user == 0 ? (split::Index() ? split::Buttons() : KeyboardButtons()) : 0) | ScriptedButtons(user));
+    const uint16_t elsewhere = uint16_t((user == 0 ? (split::Buttons() | (split::Index() ? 0 : KeyboardButtons())) : 0) | ScriptedButtons(user));
     if (!split::Joined()) pad = nullptr;
-    if (pad || elsewhere || (split::Index() && user == 0) ||
+    if (pad || elsewhere || (split::On() && user == 0) ||
         (user ? g_scripted[user]
               : g_scripted[0] || ScriptedAxesHeld(0) || player::Wanted() || KeyboardStandsIn()))
     {
@@ -1047,7 +1048,7 @@ PPC_FUNC(__imp__XamInputGetState)
         uint16_t buttons = uint16_t(ScriptedButtons(user) | (user == 0 ? split::Buttons() : 0));
         // As above: a scripted controller answers the sign-in question too.
         if (signin::Input(user, buttons)) buttons = 0;
-        if (g_scripted[user] || (split::Index() && user == 0))
+        if (g_scripted[user] || (split::On() && user == 0))
         {
             Latch& latch = g_latch[user];
             const bool changed = latch.buttons != buttons ||
@@ -1094,12 +1095,12 @@ PPC_FUNC(__imp__XamInputGetCapabilities)
     auto* caps = GuestPtr<XInputCapabilities>(ctx.r5.u32);
     if (!caps) { ctx.r3.u64 = X_ERROR_DEVICE_NOT_CONNECTED; return; }
     if (user < 4) ScriptedButtons(user); // Capabilities may be queried before state.
-    bool connected = user < 4 && (g_scripted[user] || (split::Index() && user == 0));
+    bool connected = user < 4 && (g_scripted[user] || (split::On() && user == 0));
 #if defined(MW2_ANDROID) || defined(MW2_SWITCH)
     if (const int own = split::Controller(user); own >= 0) connected = connected || !user || host_input::Connected(uint32_t(own));
 #endif
 #ifdef MW2_USE_SDL
-    connected = connected || PadFor(user) || (user == 0 && (split::Index() || player::Wanted() || KeyboardStandsIn()));
+    connected = connected || PadFor(user) || (user == 0 && (split::On() || player::Wanted() || KeyboardStandsIn()));
 #endif
     if (connected)
     {

@@ -492,8 +492,8 @@ namespace
                   "Xbox positions: the button in the same place as on an Xbox controller, so B confirms.",
                   "Player", { { "", "Switch letters" }, { "positions", "Xbox positions" } }, "" },
                 { "MW2_SPLIT", "Zombies players",
-                  "Split screen for 2 to 4 players on this console, a controller each. Choose Play, then wait until every name "
-                  "is in the lobby before you start: the other players join by themselves.",
+                  "Split screen for 2 to 4 players on this console, a controller each. The lobby opens by itself, and the other players "
+                  "join it by themselves: wait until every name is there before you start.",
                   "Player", { { "", "1" }, { "2", "2, split screen" }, { "3", "3, split screen" }, { "4", "4, split screen" } }, "" },
                 { "MW2_NETWORK", "Play with",
                   "Local network finds other consoles running this port near you, in Find LAN Game. Online does the same "

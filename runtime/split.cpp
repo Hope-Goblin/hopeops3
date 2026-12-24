@@ -100,6 +100,8 @@ namespace
 
     std::chrono::steady_clock::time_point g_pressFrom{};
     bool g_pressing = false;
+    bool g_byHand = false;              // the first console has been to its lobby
+    bool g_menu = false;                // and is on its way there from the menu: the pad waits
     int g_polls = 0;                    // times the title has read it: it may run slowly
 
     void Call(PPCFunc* function, PPCContext& ctx, uint8_t* base, uint32_t a, uint32_t b)
@@ -211,7 +213,7 @@ bool split::InMatch()
     const uint32_t name = Word(0x84122690);   // the map being played: zm_factory, mp_sector, core_frontend
     return (name >> 8) == 0x7A6D5F || (name >> 8) == 0x6D705F;
 }
-bool split::Joined() { return !g_index || State(1) != 0; }
+bool split::Joined() { return g_index ? State(1) != 0 : !g_menu; }
 
 void split::Frame(PPCContext& ctx, uint8_t* base)
 {
@@ -219,7 +221,7 @@ void split::Frame(PPCContext& ctx, uint8_t* base)
     using namespace std::chrono_literals;
     const auto now = std::chrono::steady_clock::now();
     static uint32_t party = ~0u, lobby = ~0u;
-    static auto next = now + 3s;
+    static auto next = now + 3s, arrived = now;
     if (party != State(0) || lobby != State(1))
     {
         party = State(0);
@@ -227,8 +229,22 @@ void split::Frame(PPCContext& ctx, uint8_t* base)
         LOGI("split: console %d: party %u, lobby %u", g_index + 1, party, lobby);
         next = now + 2s;
     }
-    if (!g_index) return;                       // the first console is played by hand
     if (g_pressing && now - g_pressFrom > 200ms && g_polls >= 4) g_pressing = false;
+    // The first console too goes to its lobby by itself, once: under the menu's Play is
+    // Multiplayer, the disc's other program, which has no split screen, and choosing it ends
+    // every console here. From the lobby on it is played by hand.
+    if (!g_index)
+    {
+        if (lobby || (party && now - arrived > 15s)) g_byHand = true;
+        if (!party) arrived = now;
+        g_menu = party && !g_byHand;
+        if (g_byHand || now < next) return;
+        g_pressing = true;                      // "Press A to start", then Play
+        g_polls = 0;
+        g_pressFrom = now;
+        next = now + (party ? 4s : 2s);
+        return;
+    }
     if (lobby || now < next) return;
     if (!party)
     {

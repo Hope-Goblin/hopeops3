@@ -1,5 +1,9 @@
 # Changes
 
+## 0.5.2
+
+- Split screen goes to the Zombies lobby by itself. Before, choosing Multiplayer in the menu there ended the session.
+
 ## 0.5.1
 
 - The launcher can look for a newer version of itself on GitHub and install it (Help and tools > Check for updates). It

@@ -7,7 +7,7 @@ body:
         Never attach game files, or the programs you built: they contain the game's code.
   - type: input
     id: version
-    attributes: { label: Version, description: "At the lower right of the launcher", placeholder: "0.5.1" }
+    attributes: { label: Version, description: "At the lower right of the launcher", placeholder: "0.5.2" }
     validations: { required: true }
   - type: dropdown
     id: where
