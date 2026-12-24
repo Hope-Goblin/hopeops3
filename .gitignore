@@ -1,0 +1,50 @@
+# ---- the game, and anything made from it: never commit ----
+/bo3/
+/game/
+/dlc/
+/XenonRecomp/
+/ppc_bo3/
+/ppc_bo3_zm/
+config/*_switch_tables.toml
+*.iso
+*.xex
+*.xexp
+*.pe
+*.ff
+*.xpak
+*.bik
+*.sabs
+*.sabl
+*.pictures
+*.stream
+*.img
+more.bin
+shaders.bin
+*.vkcache
+*.vkcache.index
+
+# ---- built programs: they contain the game's code ----
+/out/
+*.nro
+*.nso
+*.nsp
+*.elf
+*.a
+*.o
+*.nacp
+*.map
+
+# ---- logs and settings of a run ----
+.env
+*.log
+report.txt
+crash.txt
+exit.txt
+
+# ---- everything else ----
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+.DS_Store
+*.swp

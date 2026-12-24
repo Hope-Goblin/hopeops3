@@ -1,0 +1,22 @@
+# Changes
+
+## 0.5.0
+
+The first public version, on bo3-recomp `9655af3`.
+
+- Multiplayer and Zombies run natively on the Switch 2 under kaiHEN.
+- A new launcher: 1080p, with the state of your files, grouped settings, installation from a disc image, a problem
+  report and credits.
+- The graphics chip moves less memory: surfaces are compressed, copies nobody reads are skipped, and the colour table,
+  edge smoothing and scaling to the window are one step.
+- Pixel shaders without an alpha test no longer discard, so hidden pixels are not shaded.
+- Shaders seen in earlier play are prepared behind the menus. A second list can be read from `cache/more.bin`.
+- The green squares in the menu films are gone, in Zombies and in Multiplayer.
+- Converted Zombies maps in `game/mods/maps` have their own entry in the map list, beside The Giant.
+- The Enhanced picture (`MW2_PICTURE`), all of it computed here and none of it added artwork: shade where surfaces meet,
+  worked out of the scene's depth; textures filtered eight ways; detail, contrast and a finer end to dark gradients in the
+  last step. Original is one setting away.
+- Copies the driver gave to its copy engine are drawn instead, above all the shadow map's (`MW2_COPY_DRAWN`).
+- A converted map can bring its textures at their full size, outside the console's memory (`MW2_FINE_TEXTURES`).
+- The launcher has something kind for you to do, a different one each time.
+- The log times each part of the picture.

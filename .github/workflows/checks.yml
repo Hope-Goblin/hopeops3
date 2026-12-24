@@ -1,0 +1,19 @@
+name: checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  clean:
+    name: No game data
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: python3 tools/check_clean.py --history
+  launcher:
+    name: The launcher, on a PC
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: switch/launcher/host/build.sh /tmp/launcher
+      - run: mkdir -p /tmp/pictures && HOST_OUT=/tmp/pictures HOST_SCRIPT='..s.l..s.dla..s.b.ra..s' /tmp/launcher

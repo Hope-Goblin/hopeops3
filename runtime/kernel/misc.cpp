@@ -1,0 +1,593 @@
+// The clocks, delays and small queries the title makes of the kernel.
+#include <ppc_recomp_shared.h>
+#include "../pacing_trace.h"
+#include "kernel.h"
+#include "last_error.h"
+#include "objects.h"
+#include "../guest.h"
+#include "../gpu/memory_watch.h"
+#include "../env.h"
+#include "../log.h"
+#include "../crash.h"
+#include "../install/install.h"
+#include "dirty_disc.h"
+#include "../diagnostics.h"
+#include "../platform.h"
+#include "../busy_waits.h"
+#include "../spin_counts.h"
+
+#include <algorithm>
+#include <atomic>
+#include <cctype>
+#include <chrono>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <thread>
+#include <limits>
+
+uint64_t kernel::SystemTime100ns()
+{
+    using namespace std::chrono;
+    auto now = system_clock::now().time_since_epoch();
+    return uint64_t(duration_cast<nanoseconds>(now).count() / 100) + 116444736000000000ull;
+}
+
+PPC_FUNC(__imp__KeGetCurrentProcessType) { ctx.r3.u64 = 1; }   // title
+
+PPC_FUNC(__imp__XexCheckExecutablePrivilege) { ctx.r3.u64 = 0; }
+
+PPC_FUNC(__imp__HalReturnToFirmware)
+{
+    LOGI("HalReturnToFirmware(%u) -- guest asked to shut down", ctx.r3.u32);
+    kernel::ReportUnimplemented();
+    std::exit(0);
+}
+
+// The guest timebase, which every mftb in the recompiled code reads. It runs at
+// the console's 50 MHz, not at the host's cycle counter: the title only
+// sometimes asks KeQueryPerformanceFrequency, and MW2's server thread times its
+// frames with a constant 1/50000 ms per tick -- on a faster counter the game ran
+// at the frame rate instead of its own clock.
+namespace
+{
+    constexpr uint64_t kTimebaseHz = 50000000;
+    const auto g_timebaseStart = std::chrono::steady_clock::now();
+}
+
+uint64_t PPC_QueryTimebase()
+{
+    const auto elapsed = std::chrono::steady_clock::now() - g_timebaseStart;
+    return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count()) /
+           (1000000000ull / kTimebaseHz);
+}
+
+PPC_FUNC(__imp__KeQueryPerformanceFrequency) { ctx.r3.u64 = kTimebaseHz; }
+
+PPC_FUNC(__imp__KeQuerySystemTime)
+{
+    auto* out = GuestPtr<be64>(ctx.r3.u32);
+    if (out) *out = kernel::SystemTime100ns();
+}
+
+// TIME_FIELDS is eight big-endian SHORTs. NT LARGE_INTEGER time is
+// measured in 100ns units from 1601-01-01 UTC.
+namespace
+{
+    struct XTimeFields
+    {
+        be16 year;
+        be16 month;
+        be16 day;
+        be16 hour;
+        be16 minute;
+        be16 second;
+        be16 milliseconds;
+        be16 weekday;
+    };
+
+    constexpr uint64_t kNtTicksPerMillisecond = 10000;
+    constexpr uint64_t kNtTicksPerSecond = 10000000;
+    constexpr uint64_t kNtTicksPerDay = 864000000000;
+    constexpr std::chrono::sys_days kNtEpoch =
+        std::chrono::sys_days{ std::chrono::year{1601} / 1 / 1 };
+}
+
+PPC_FUNC(__imp__RtlTimeToTimeFields)
+{
+    const auto* time = GuestPtr<const be64>(ctx.r3.u32);
+    auto* fields = GuestPtr<XTimeFields>(ctx.r4.u32);
+    if (!time || !fields) return;
+
+    const uint64_t ticks = uint64_t(*time);
+    const uint64_t dayCount = ticks / kNtTicksPerDay;
+    uint64_t remainder = ticks % kNtTicksPerDay;
+    const auto date = kNtEpoch + std::chrono::days{ int64_t(dayCount) };
+    const std::chrono::year_month_day ymd{ date };
+
+    fields->year = int16_t(int(ymd.year()));
+    fields->month = uint16_t(unsigned(ymd.month()));
+    fields->day = uint16_t(unsigned(ymd.day()));
+    fields->weekday = uint16_t(std::chrono::weekday{ date }.c_encoding());
+    fields->hour = uint16_t(remainder / (3600 * kNtTicksPerSecond));
+    remainder %= 3600 * kNtTicksPerSecond;
+    fields->minute = uint16_t(remainder / (60 * kNtTicksPerSecond));
+    remainder %= 60 * kNtTicksPerSecond;
+    fields->second = uint16_t(remainder / kNtTicksPerSecond);
+    remainder %= kNtTicksPerSecond;
+    fields->milliseconds = uint16_t(remainder / kNtTicksPerMillisecond);
+}
+
+PPC_FUNC(__imp__RtlTimeFieldsToTime)
+{
+    const auto* fields = GuestPtr<const XTimeFields>(ctx.r3.u32);
+    auto* time = GuestPtr<be64>(ctx.r4.u32);
+    if (!fields || !time) { ctx.r3.u64 = 0; return; }
+
+    const int yearValue = int16_t(fields->year);
+    const unsigned monthValue = uint16_t(fields->month);
+    const unsigned dayValue = uint16_t(fields->day);
+    const unsigned hourValue = uint16_t(fields->hour);
+    const unsigned minuteValue = uint16_t(fields->minute);
+    const unsigned secondValue = uint16_t(fields->second);
+    const unsigned millisecondValue = uint16_t(fields->milliseconds);
+
+    const std::chrono::year_month_day date{
+        std::chrono::year{ yearValue },
+        std::chrono::month{ monthValue },
+        std::chrono::day{ dayValue }
+    };
+    if (yearValue < 1601 || !date.ok() || hourValue > 23 ||
+        minuteValue > 59 || secondValue > 59 || millisecondValue > 999)
+    {
+        ctx.r3.u64 = 0;
+        return;
+    }
+
+    const int64_t dayCount = (std::chrono::sys_days{ date } - kNtEpoch).count();
+    if (dayCount < 0) { ctx.r3.u64 = 0; return; }
+
+    const uint64_t ticks =
+        uint64_t(dayCount) * kNtTicksPerDay +
+        uint64_t(hourValue) * 3600 * kNtTicksPerSecond +
+        uint64_t(minuteValue) * 60 * kNtTicksPerSecond +
+        uint64_t(secondValue) * kNtTicksPerSecond +
+        uint64_t(millisecondValue) * kNtTicksPerMillisecond;
+    if (ticks > uint64_t(std::numeric_limits<int64_t>::max()))
+    {
+        ctx.r3.u64 = 0;
+        return;
+    }
+
+    *time = ticks;
+    ctx.r3.u64 = 1;
+}
+
+namespace
+{
+    // KeDelayExecutionThread with no interval: Sleep(0), a yield to threads
+    // of the caller's own priority -- the console's, and Horizon's
+    // svcSleepThread(-1), which is what std::this_thread::yield is there. The
+    // title spins on it: the main thread and the job workers for a model
+    // another thread is skinning (the campaign's sub_825B81B0, 12% of the
+    // main thread's samples in a level), the backend (sub_825EF7E8), the
+    // database thread handing over (sub_8241FF70). The console gives each of
+    // those threads a hardware thread of its own; the Switch has three cores
+    // for a dozen, and the thread waited for often shares the spinner's.
+    // Horizon gives that core to a thread of lower priority only once the
+    // spinner waits -- the pipeline workers under the title's threads, a
+    // title thread KeSetBasePriorityThread put below another -- and a yield
+    // is not a wait. So a thread asking for nothing but Sleep(0), each straight
+    // after the last (its yield found nobody), sleeps a moment every so often
+    // instead, which lets anyone in. A yield that did let another thread run
+    // returns too late to count, and changes nothing. MW2_SPIN_SLEEP_US=0:
+    // yield every time.
+    void DelayNone()
+    {
+#ifdef MW2_SWITCH
+        static const int64_t sleepUs = int64_t(std::min<uint64_t>(env::Number("MW2_SPIN_SLEEP_US", 20), 1000));
+        constexpr auto kApart = std::chrono::microseconds(20);    // closer: nobody else ran
+        constexpr uint32_t kYields = 32;                          // yields before a sleep
+        thread_local std::chrono::steady_clock::time_point t_last{};
+        thread_local uint32_t t_yields = 0;
+        if (sleepUs > 0)
+        {
+            const auto now = std::chrono::steady_clock::now();
+            if (now - t_last > kApart) t_yields = 0;
+            t_last = now;
+            if (++t_yields >= kYields)
+            {
+                t_yields = 0;
+                std::this_thread::sleep_for(std::chrono::microseconds(sleepUs));
+                return;
+            }
+        }
+#endif
+        std::this_thread::yield();
+    }
+}
+
+PPC_FUNC(__imp__KeDelayExecutionThread)
+{
+    // (processorMode, alertable, intervalPtr) -- 100ns, negative = relative
+    if (ctx.r4.u32 && kernel::DeliverUserApcs(ctx)) { ctx.r3.u64 = X_STATUS_USER_APC; return; }
+    auto* interval = GuestPtr<be64>(ctx.r5.u32);
+    if (interval)
+    {
+        const int64_t v = int64_t(uint64_t(*interval));
+        // The most negative value is "infinite", and negating it is undefined, so it
+        // is handled before the arithmetic rather than after.
+        if (v == INT64_MIN)
+        {
+            LOGW("KeDelayExecutionThread: an infinite wait; the caller expects an APC or an alert");
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        else if (v < 0)
+        {
+            const int64_t ns = -v * 100;
+            if (ns > 1000000000ll)
+                LOGW("KeDelayExecutionThread: sleeping %.1f seconds", double(ns) / 1e9);
+            const bool traced = pacing::On();
+            if (traced) { pacing::Note(pacing::kSleep, uint32_t(ctx.lr)); pacing::NoteCallers(ctx.r1.u32); }
+            std::this_thread::sleep_for(std::chrono::nanoseconds(ns));
+            if (traced) pacing::Note(pacing::kKernelWaitEnd);
+        }
+        else
+        {
+            // Sleep(0): the processor to whoever is ready for it. In a title
+            // whose Sleep(0) loops were read (T_SLEEP0_YIELDS;
+            // MW2_SLEEP0_YIELD says otherwise) it is the yield
+            // NtYieldExecution is, so a thread that keeps asking sleeps
+            // where the title's yields sleep at all (kernel::Yield), and is
+            // the plain yield it always was where they do not.
+            spins::Note(spins::kNoSleep);
+            if (waits::Sleep0Yields()) kernel::Yield();
+            else DelayNone();
+        }
+    }
+    kernel::HoldWhileAway();
+    ctx.r3.u64 = X_STATUS_SUCCESS;
+}
+
+// The campaign and the multiplayer are two executables, and the title goes
+// from one to the other by asking the loader for it. What it wants the other
+// to know -- which menu to open, who was signed in -- it leaves as launch
+// data first, and reads back at its own start (runtime/install/).
+// (buffer, size)
+PPC_FUNC(__imp__XamLoaderGetLaunchData)
+{
+    const auto& data = install::LaunchData();
+#ifdef BO1_TITLE_MP
+    // The console never starts this executable first: the campaign's menu
+    // does (startMultiplayer), leaving 992 bytes that open with a 9 and end
+    // with a 1. Started without them it draws its menu and takes no
+    // controller for its player: Xbox LIVE and Local cannot be chosen and a
+    // match ends in XBOXLIVE_MUSTLOGIN. A start from the launcher is given
+    // what the campaign leaves.
+    if (data.empty())
+    {
+        constexpr uint32_t kSize = 992;
+        auto* out = GuestPtr<uint8_t>(ctx.r3.u32);
+        const uint32_t size = std::min(kSize, ctx.r4.u32);
+        std::memset(out, 0, size);
+        if (size == kSize) { out[3] = 9; out[991] = 1; }
+        ctx.r3.u64 = X_ERROR_SUCCESS;
+        return;
+    }
+#endif
+    if (data.empty()) { ctx.r3.u64 = X_ERROR_NOT_FOUND; return; }
+    std::memcpy(GuestPtr<uint8_t>(ctx.r3.u32), data.data(), std::min<size_t>(data.size(), ctx.r4.u32));
+    ctx.r3.u64 = X_ERROR_SUCCESS;
+}
+namespace
+{
+    // MW3's fatal-error path (sub_8232E638) formats "e%s" with its message into
+    // the launch data and then relaunches default.xex, so a startup failure
+    // surfaces there as text: the printable head of it. The buffer opens with
+    // a small header (the message sits at +4), so it starts at the first
+    // printable byte within its head.
+    std::string LaunchText(const uint8_t* data, size_t size)
+    {
+        std::string text;
+        size_t at = 0;
+        while (at < 16 && at < size && !(data[at] >= 32 && data[at] < 127)) at++;
+        for (size_t i = at; i < size && i < at + 240 && data[i]; i++)
+            text += (data[i] >= 32 && data[i] < 127) ? char(data[i]) : '?';
+        return text;
+    }
+
+    std::string g_launchLeft;                                           // the message in the launch data the title left
+    // The title has called XamLoaderLaunchTitle: on the console it is gone.
+    // Here its other threads run on until the process ends, and what one of
+    // them leaves then is not what the next executable is to read (seen on
+    // a phone: the error's text was replaced before the app was handed it,
+    // and the next run did not know what it was started after).
+    std::atomic<bool> g_titleLeft{ false };
+    const auto g_runStart = std::chrono::steady_clock::now();
+    // The message this run was started with: read before the title leaves its own.
+    const std::string& StartedWith()
+    {
+        static const std::string text = LaunchText(install::LaunchData().data(), install::LaunchData().size());
+        return text;
+    }
+}
+// (data, size)
+PPC_FUNC(__imp__XamLoaderSetLaunchData)
+{
+    const auto* data = GuestPtr<const uint8_t>(ctx.r3.u32);
+    if (g_titleLeft.load())
+    {
+        LOGW("XamLoaderSetLaunchData: %u bytes after the title left, not kept", ctx.r4.u32);
+        ctx.r3.u64 = X_ERROR_SUCCESS;
+        return;
+    }
+    StartedWith();
+    install::LaunchData().assign(data, data + ctx.r4.u32);
+    const std::string text = LaunchText(data, ctx.r4.u32);
+    g_launchLeft = text;
+    if (!text.empty())
+    {
+        LOGW("XamLoaderSetLaunchData: %u bytes, text \"%s\"", ctx.r4.u32, text.c_str());
+        // An error that ends the title by starting it again is raised
+        // outside Com_Error: where it came from is said here.
+        static const bool stack = diag::Flag("MW2_TRACE_ERRORS");
+        if (stack) platform::PrintBacktrace("the call stack that left this text");
+    }
+    ctx.r3.u64 = X_ERROR_SUCCESS;
+}
+
+namespace
+{
+    // Neither call returns on the console: the title is gone when it would.
+    [[noreturn]] void EndTitle(const char* why)
+    {
+        crash::RequestExit(why);
+        for (;;) std::this_thread::sleep_for(std::chrono::seconds(1));
+    }
+}
+// (path, flags). No path is the way back to the dashboard.
+PPC_FUNC(__imp__XamLoaderLaunchTitle)
+{
+    if (const char* path = GuestPtr<const char>(ctx.r3.u32))
+    {
+        std::string name = path;
+        if (const size_t slash = name.find_last_of("\\/:"); slash != std::string::npos) name.erase(0, slash + 1);
+        for (char& c : name) c = char(std::tolower(uint8_t(c)));
+        LOGI("XamLoaderLaunchTitle: %s (flags %X)", path, ctx.r4.u32);
+        // Only the first call is the title's leaving; a thread that comes
+        // here after it waits for the end as the first does.
+        if (g_titleLeft.exchange(true)) EndTitle("the title started its other executable");
+        // An error the title ended on, after it was refused a file its disc
+        // image was cut short of, is a dirty disc: said, and not started
+        // again (the app would take it for the other executable and the next
+        // run, the newest in the log, would not tell of it).
+        if (kernel::dirtydisc::OnRestart(!g_launchLeft.empty())) EndTitle("the title left for the dashboard");
+        // The error it was started with, again: it would start itself for
+        // ever (a multiplayer without one of its fastfiles).
+        const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - g_runStart).count();
+        if (kernel::dirtydisc::OnSameErrorAgain(StartedWith(), g_launchLeft, seconds)) EndTitle("the title left for the dashboard");
+        install::SetNextTitle(name);
+        EndTitle("the title started its other executable");
+    }
+    EndTitle("the title left for the dashboard");
+}
+PPC_FUNC(__imp__XamLoaderTerminateTitle) { EndTitle("the title ended itself"); }
+
+// The lowest version with both XSessionMigrateHost and XSessionModifySkill, which
+// the multiplayer does not send on an older one. Newer ones add nothing the title
+// can use: it looks for one more entry point in xam.xex at 0x20211000.
+PPC_FUNC(__imp__XamGetSystemVersion)    { ctx.r3.u64 = 0x200ED800; }
+
+// No system module is there to load or look into. The title's own wrappers
+// take "not found" as the answer to fall back from; a success that wrote no
+// handle sent them into whatever the stack held.
+namespace
+{
+    constexpr uint32_t X_STATUS_DLL_NOT_FOUND = 0xC0000135;
+    constexpr uint32_t X_STATUS_ENTRYPOINT_NOT_FOUND = 0xC0000139;
+}
+// (name, handleOut)
+PPC_FUNC(__imp__XexGetModuleHandle)
+{
+    if (auto* handle = GuestPtr<be32>(ctx.r4.u32)) *handle = 0;
+    ctx.r3.u64 = X_STATUS_DLL_NOT_FOUND;
+}
+// (module, ordinal, addressOut)
+PPC_FUNC(__imp__XexGetProcedureAddress)
+{
+    if (auto* address = GuestPtr<be32>(ctx.r5.u32)) *address = 0;
+    ctx.r3.u64 = X_STATUS_ENTRYPOINT_NOT_FOUND;
+}
+// (name, flags, minimumVersion, handleOut)
+PPC_FUNC(__imp__XexLoadImage)
+{
+    if (auto* handle = GuestPtr<be32>(ctx.r6.u32)) *handle = 0;
+    ctx.r3.u64 = X_STATUS_DLL_NOT_FOUND;
+}
+
+// A number the console never gives (0, or past the last language, 17, and
+// the last locale, 43) is English and the United States, as an unset one.
+uint32_t kernel::ConsoleLanguage()
+{
+    static const uint32_t language = [] {
+        const uint64_t value = env::Number("MW2_LANGUAGE", 1);
+        return value >= 1 && value <= 17 ? uint32_t(value) : 1u;
+    }();
+    return language;
+}
+
+uint32_t kernel::ConsoleLocale()
+{
+    static const uint32_t locale = [] {
+        const uint64_t value = env::Number("MW2_LOCALE", 36);
+        return value >= 1 && value <= 43 ? uint32_t(value) : 36u;
+    }();
+    return locale;
+}
+
+PPC_FUNC(__imp__XexUnloadImage)         { ctx.r3.u64 = X_STATUS_SUCCESS; }
+PPC_FUNC(__imp__XGetAVPack)             { ctx.r3.u64 = 0x010000; }   // HDMI
+PPC_FUNC(__imp__XGetLanguage)           { ctx.r3.u64 = kernel::ConsoleLanguage(); }
+PPC_FUNC(__imp__XamGetLanguage)         { ctx.r3.u64 = kernel::ConsoleLanguage(); }
+PPC_FUNC(__imp__KeLockL2)               { ctx.r3.u64 = 0; }
+PPC_FUNC(__imp__KeUnlockL2)             { }
+PPC_FUNC(__imp__KiApcNormalRoutineNop)  { ctx.r3.u64 = 0; }
+
+PPC_FUNC(__imp__DbgPrint)
+{
+    // Guest varargs are awkward and the format string alone is the useful part.
+    std::string fmt = GuestAnsi(ctx.r3.u32);
+    if (!fmt.empty() && fmt.back() == '\n') fmt.pop_back();
+    LOGK("DbgPrint: %s", fmt.c_str());
+}
+
+// NTSTATUS -> Win32 error. Called on every failed operation, so only the codes
+// the runtime actually returns matter.
+PPC_FUNC(__imp__RtlNtStatusToDosError)
+{
+    const uint32_t status = ctx.r3.u32;
+    uint32_t error;
+    switch (status)
+    {
+    case X_STATUS_SUCCESS:                 error = 0;    break;  // ERROR_SUCCESS
+    case X_STATUS_OBJECT_NAME_NOT_FOUND:
+    case X_STATUS_NO_SUCH_FILE:            error = 2;    break;  // ERROR_FILE_NOT_FOUND
+    case X_STATUS_END_OF_FILE:             error = 38;   break;  // ERROR_HANDLE_EOF
+    case X_STATUS_INVALID_PARAMETER:       error = 87;   break;  // ERROR_INVALID_PARAMETER
+    case X_STATUS_NO_MEMORY:               error = 8;    break;  // ERROR_NOT_ENOUGH_MEMORY
+    case X_STATUS_TIMEOUT:                 error = 1460; break;  // ERROR_TIMEOUT
+    default:                               error = 317;  break;  // ERROR_MR_MID_NOT_FOUND
+    }
+    // The title asks on its way to SetLastError: which failed call a thread's
+    // last error is from (MW2_TRACE_LAST_ERROR).
+    if (status && kernel::TraceLastError())
+        LOGI("last-error: thread %u turns NTSTATUS %08X into error %u (called from %s)", kernel::LastErrorThread(ctx), status,
+             error, kernel::GuestCallers(ctx).c_str());
+    ctx.r3.u64 = error;
+}
+
+// Without this every OBJECT_ATTRIBUTES the title builds carries an empty name,
+// so no file can ever be opened.
+PPC_FUNC(__imp__RtlInitAnsiString)
+{
+    struct XAnsiString { be16 length; be16 maximumLength; be32 pointer; };
+    auto* dest = GuestPtr<XAnsiString>(ctx.r3.u32);
+    if (!dest) return;
+
+    uint32_t source = ctx.r4.u32;
+    if (!source)
+    {
+        dest->length = 0;
+        dest->maximumLength = 0;
+        dest->pointer = 0;
+        return;
+    }
+
+    size_t length = std::strlen(reinterpret_cast<const char*>(guest::Base() + guest::Fold(source)));
+    dest->length = uint16_t(length);
+    dest->maximumLength = uint16_t(length + 1);
+    dest->pointer = source;
+}
+
+// (UNICODE_STRING*, source). The source buffer remains owned by the
+// caller; this routine only records its byte length and pointer.
+PPC_FUNC(__imp__RtlInitUnicodeString)
+{
+    struct XUnicodeString { be16 length; be16 maximumLength; be32 pointer; };
+    auto* dest = GuestPtr<XUnicodeString>(ctx.r3.u32);
+    if (!dest) return;
+
+    const uint32_t source = ctx.r4.u32;
+    if (!source)
+    {
+        dest->length = 0;
+        dest->maximumLength = 0;
+        dest->pointer = 0;
+        return;
+    }
+
+    const auto* text = GuestPtr<const be16>(source);
+    if (!text)
+    {
+        dest->length = 0;
+        dest->maximumLength = 0;
+        dest->pointer = 0;
+        return;
+    }
+
+    // UNICODE_STRING lengths are byte counts and exclude the terminator.
+    // Length fields are USHORTs, so cap the scan before multiplication wraps.
+    uint32_t characters = 0;
+    while (characters < 0x7FFE && uint16_t(text[characters]) != 0) ++characters;
+    dest->length = uint16_t(characters * 2);
+    dest->maximumLength = uint16_t((characters + 1) * 2);
+    dest->pointer = source;
+}
+
+// The kernel's code page is Latin-1 as far as the title's text goes: each byte
+// is one UTF-16 unit. Both take byte counts and write back how many bytes they
+// produced. The title builds Live storage file names with the first.
+//
+// (unicodeOut, maxBytesOut, bytesOut, multiByte, bytesIn)
+PPC_FUNC(__imp__RtlMultiByteToUnicodeN)
+{
+    auto* out = GuestPtr<be16>(ctx.r3.u32);
+    const auto* in = GuestPtr<const uint8_t>(ctx.r6.u32);
+    const uint32_t count = (out && in) ? std::min(ctx.r4.u32 / 2, ctx.r7.u32) : 0;
+    for (uint32_t i = 0; i < count; i++) out[i] = in[i];
+    if (auto* written = GuestPtr<be32>(ctx.r5.u32)) *written = count * 2;
+    ctx.r3.u64 = X_STATUS_SUCCESS;
+}
+
+// (multiByteOut, maxBytesOut, bytesOut, unicode, bytesIn)
+PPC_FUNC(__imp__RtlUnicodeToMultiByteN)
+{
+    auto* out = GuestPtr<uint8_t>(ctx.r3.u32);
+    const auto* in = GuestPtr<const be16>(ctx.r6.u32);
+    const uint32_t count = (out && in) ? std::min(ctx.r4.u32, ctx.r7.u32 / 2) : 0;
+    for (uint32_t i = 0; i < count; i++)
+    {
+        const uint16_t c = in[i];
+        out[i] = c < 0x100 ? uint8_t(c) : uint8_t('?');
+    }
+    if (auto* written = GuestPtr<be32>(ctx.r5.u32)) *written = count;
+    ctx.r3.u64 = X_STATUS_SUCCESS;
+}
+
+PPC_FUNC(__imp__RtlFillMemoryUlong)
+{
+    uint32_t length = ctx.r4.u32 & ~3u;
+    auto* dest = GuestPtr<be32>(ctx.r3.u32);
+    if (!dest) return;
+    for (uint32_t i = 0; i < length / 4; i++) dest[i] = ctx.r5.u32;
+    gpu::watch::Wrote(ctx.r3.u32, length);
+}
+
+PPC_FUNC(__imp__RtlCompareMemoryUlong)
+{
+    uint32_t length = ctx.r4.u32 & ~3u;
+    auto* src = GuestPtr<be32>(ctx.r3.u32);
+    uint32_t matched = 0;
+    if (src)
+        while (matched < length && uint32_t(src[matched / 4]) == ctx.r5.u32) matched += 4;
+    ctx.r3.u64 = matched;
+}
+
+// (String1, Length1, String2, Length2, CaseInsensitive): the strings compared
+// over the shorter length, then the lengths; a length of 0xFFFF is the
+// string's own, up to its terminator. A title's device code names its
+// objects with it.
+PPC_FUNC(__imp__RtlCompareStringN)
+{
+    const char* first = GuestPtr<char>(ctx.r3.u32);
+    const char* second = GuestPtr<char>(ctx.r5.u32);
+    const uint32_t firstLength = ctx.r4.u32 == 0xFFFF ? uint32_t(std::strlen(first)) : ctx.r4.u32;
+    const uint32_t secondLength = ctx.r6.u32 == 0xFFFF ? uint32_t(std::strlen(second)) : ctx.r6.u32;
+    const bool fold = ctx.r7.u32 != 0;
+    const auto letter = [fold](char c) { return fold && c >= 'a' && c <= 'z' ? c - 32 : int(uint8_t(c)); };
+    int32_t result = 0;
+    for (uint32_t i = 0; i < std::min(firstLength, secondLength) && !result; i++)
+        result = letter(first[i]) - letter(second[i]);
+    if (!result) result = int32_t(firstLength) - int32_t(secondLength);
+    ctx.r3.s64 = result;
+}

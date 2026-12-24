@@ -1,0 +1,22 @@
+name: A problem
+description: Something does not work, looks wrong or is slow
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never attach game files, or the programs you built: they contain the game's code.
+  - type: input
+    id: version
+    attributes: { label: Version, description: "At the lower right of the launcher", placeholder: "0.5.0" }
+    validations: { required: true }
+  - type: dropdown
+    id: where
+    attributes: { label: Where, options: [Zombies, Multiplayer, The launcher, The build on my PC] }
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes: { label: What happens, description: "What you did, what you expected, and what you saw. For Zombies, name the map." }
+    validations: { required: true }
+  - type: textarea
+    id: report
+    attributes: { label: The report, description: "Launcher > Help and tools > Report a problem. Attach report.txt here, and bo3.log if it is about speed." }

@@ -1,0 +1,21 @@
+NOTICE
+
+Copyright (C) 2026 Yassin Soliman (yassinsolim)
+Copyright (C) 2026 PaulCombal and contributors
+Copyright (C) 2026 GuruMachanica and contributors
+Copyright (C) 2026 HopeGoblin and the hopeops3 contributors
+
+SPDX-License-Identifier: GPL-3.0-only
+
+This project is licensed under the GNU General Public License v3.0 only. The
+verbatim license text is in LICENSE; third-party components keep their own
+licences (THIRD_PARTY.md).
+
+It is a changed version of bo3-recomp (github.com/yassinsolim/bo3-recomp,
+commit 9655af3, December 2026) for the Nintendo Switch 2. The original
+authors make no part of this version and give no support for it.
+
+A polite request of the original project, not a licence condition: if you use,
+fork, redistribute, or publish builds, videos or screenshots of these ports,
+please credit the project -- name the repository
+(github.com/yassinsolim/bo3-recomp) and link it.

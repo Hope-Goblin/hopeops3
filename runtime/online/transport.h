@@ -1,0 +1,76 @@
+#pragma once
+// How the players a service reaches exchange packets: the local network's UDP
+// (lan.cpp) or a relay server everyone connects to (server.cpp). players.cpp
+// builds the whole service on one -- the title's datagrams, who is there and
+// what can be joined -- so both have the same System Link list and the same
+// Xbox LIVE parties and private matches.
+#include "service.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+
+namespace online
+{
+    class Transport
+    {
+    public:
+        virtual ~Transport() = default;
+
+        // Opens it, and logs why when it cannot. It may wait on the network
+        // (the server's takes a name lookup and a handshake): the server's is
+        // called on a thread of its own, never the title's (service.cpp); lan's
+        // waits on nothing.
+        virtual bool Open() = 0;
+        // From any thread: an Open that is waiting on the network ends now and
+        // says no, and a later one does the same. For a start that is going away.
+        virtual void Cancel() {}
+        // After an Open that said no: whether the network coming back could
+        // make it say yes, as with a name that did not answer or a server that
+        // did not reply. False for what the player has to change: no server
+        // set, a password the server refused.
+        virtual bool Retry() const { return false; }
+        // "lan", "server": for the log.
+        virtual const char* Name() const = 0;
+        // Where the others reach this copy, stable for the run.
+        virtual uint64_t LocalId() const = 0;
+        // Whether strangers are among those it reaches, as on a relay anyone
+        // may use: what a private match is must then not go to everyone.
+        virtual bool Public() const { return false; }
+
+        virtual bool SendTo(uint64_t peer, const void* bytes, size_t size) = 0;
+        // To everyone it reaches; it may come back to this copy too.
+        virtual bool SendAll(const void* bytes, size_t size) = 0;
+        // The next packet that arrived and who from, without waiting: its
+        // size, or -1 when nothing is waiting.
+        virtual long Next(void* bytes, size_t size, uint64_t& from) = 0;
+
+        // Optional, as on Service: what only a server everyone shares can do.
+        virtual bool Matchmaking() { return false; }
+        virtual void List(const SessionListing* listing) { (void)listing; }
+        virtual uint32_t Search(const SessionSearch& search) { (void)search; return 0; }
+        virtual bool SearchResults(uint32_t search, std::vector<SessionFound>& out)
+        {
+            (void)search; (void)out;
+            return false;
+        }
+        virtual bool TitleFile(const std::string& name, std::vector<uint8_t>& out)
+        {
+            (void)name; (void)out;
+            return false;
+        }
+    };
+
+    // The service over a transport (players.cpp).
+    std::unique_ptr<Service> MakePlayers(std::unique_ptr<Transport> transport);
+
+    // The transports, each in its own file.
+    std::unique_ptr<Transport> MakeLanTransport();
+    std::unique_ptr<Transport> MakeServerTransport();
+
+    // The lookup the server transport makes of MW2_SERVER's host (lookup.h): the
+    // one object of the process, so that one lookup is out at a time, and with a
+    // resolver a test can replace (tests/online_server_test.cpp).
+    class Lookup;
+    Lookup& ServerLookup();
+}
