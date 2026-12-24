@@ -1,84 +1,187 @@
 # hopeops3
 
-**Call of Duty: Black Ops III** (the Xbox 360 version) as a native program for the **Nintendo Switch 2**, run as
-homebrew under kaiHEN: Multiplayer and Zombies, recompiled from your own disc.
+**Welcome! This turns your own Xbox 360 copy of Call of Duty: Black Ops III into a native game for a Nintendo Switch 2
+that runs homebrew.** Multiplayer with bots, Zombies, and Zombies in split screen.
 
 ![The launcher](docs/images/launcher.png)
 
-> This repository has **no game files and no game code**. You need your own copy of the game, and you build the
-> programs yourself. The programs you build contain the game's code: they are yours alone, so please do not share them.
+You do not need to know how to program. You need the right files, a Windows PC and some patience: the PC does the long
+part by itself.
 
-This is an unofficial fan project. It is not made, approved or supported by Activision, Treyarch, Microsoft or Nintendo.
+> **No game files here.** This repository has no part of the game in it. You bring your own copy and make the game
+> programs on your own PC. They contain the game's code, so please keep them to yourself.
 
-## State
+**Jump to:** [Which version of the game?](#which-version-of-the-game) · [Tutorial](#tutorial) ·
+[Split screen](#split-screen) · [Something went wrong](#something-went-wrong) · [Questions](#questions) ·
+[For developers](#for-developers)
 
-| | |
-| --- | --- |
-| Zombies | Shadows of Evil, The Giant, and converted maps play from start to game over |
-| Multiplayer | plays with bots; local network and relay play are carried over from the original project |
-| Campaign | none: the Xbox 360 version never had one |
-| Speed | 57 fps on average in Zombies with Resolution 1080p, Multisampling and Edge smoothing on, and 43 at the lowest: one session, in the converted Kino der Toten, 23 December 2026, before the Enhanced picture. 720p is lighter |
-| Picture | the Xbox 360's, or **Enhanced**: soft shade where surfaces meet, sharper floors and walls at a distance, finer detail |
-| Split screen | **Zombies for 2 to 4 players on one console**, which the Xbox 360 version never had. Tested on a PC; its speed on the console is not measured yet |
-| Known faults | the picture can stop for a moment the first time something new is drawn |
+## Which version of the game?
 
-## What you need
+This matters most, so check it first. It has to be the **Xbox 360** version. PC, PlayStation and Xbox One copies do not
+work.
 
-- A Switch 2 that runs homebrew through [kaiHEN](https://github.com/ouncebrew).
-- **Your own Xbox 360 disc** of the game (USA/Europe, 2015), as an `.iso` or as its files. Other discs are refused.
-- From your Xbox 360's drive, the folder `Content\0000000000000000\4156091D` with **title update 8** and
-  **Compatibility Packs 1 and 2**. The game does not start without all three. Map packs in it are used too.
-- A PC with [Docker](https://www.docker.com/products/docker-desktop/), 16 GB of memory and 60 GB of free space.
+| | What | Exact version | How to recognise it |
+| --- | --- | --- | --- |
+| **Needed** | The game disc | Xbox 360, **USA/Europe**, 2015 | Has both `default.xex` and `default_zm.xex` |
+| **Needed** | Title update | **Title update 8** (version 0.0.8.5) | `tu00000005_00000000`, 116,740,096 bytes |
+| **Needed** | Compatibility Pack 1 | the only one | `A92CACF8DF6D9DB1C32970035A6B8B63B09C2F1641`, 1.93 GB |
+| **Needed** | Compatibility Pack 2 | the only one | `4FD64D1A99FF002F54CEE0FE922808E1D2D21A5341`, 35 MB |
+| Optional | The Giant (Zombies map) | | `2CCE693B22906AC3DC61772C3A0CABCCD1DA0C8F41`, 639 MB |
+| Optional | Other map packs | | Put them in too. The game reads them, but they are less tested |
 
-Every update for this disc is called `tu00000005_00000000`, whichever it is. The build looks inside the file and says
-which one you have.
+The long names and sizes are from one USA/Europe console. If your packs have other names, go by their titles in the Xbox
+360's storage settings; the launcher also shows which packs it found.
 
-## Build
+**Careful with the title update.** Every update for this disc has the same file name, `tu00000005_00000000`, whichever
+one it is. The "5" does not mean update 5. Check the size. The build also looks inside, and tells you which one you have
+if it is the wrong one.
 
-**Windows**, in a Command Prompt in this folder:
+You find the update and the packs on the drive of the Xbox 360 you play the game on:
 
-```bat
-build.bat "C:\path\to\disc.iso" "C:\path\to\4156091D"
+```
+Content\0000000000000000\4156091D\
+    000B0000\   the title update
+    00000002\   the Compatibility Packs and map packs
 ```
 
-**Linux**, with Docker:
+<details>
+<summary>Check your disc's files exactly (SHA-256)</summary>
+
+| File | SHA-256 |
+| --- | --- |
+| `default.xex` | `e64ed5fa25ca8c97d3970efc9b0d17bc32253cc43dbf9f5f96637aada064d8bb` |
+| `default_zm.xex` | `d0eb63c97f69cf14ecaf5171429fa4afcce6f0fd5ca3d774c7a0af343f33fe4e` |
+
+In PowerShell: `Get-FileHash default.xex`. Title ID `4156091D`, media ID `33B8D0AD`. The build checks this for you.
+</details>
+
+## Tutorial
+
+### Before you start
+
+- [ ] A Switch 2 that already runs homebrew through [kaiHEN](https://github.com/ouncebrew)
+- [ ] About 10 GB free on its SD card
+- [ ] A Windows PC with 16 GB of memory and 60 GB free (Linux works too, see step 4)
+- [ ] The files from the table above
+
+### Step 1. Install Docker Desktop
+
+Get it from [docker.com](https://www.docker.com/products/docker-desktop/), install it and **start it**. It holds all the
+tools the build needs, so you do not have to install anything else.
+
+### Step 2. Download this project
+
+Press the green **Code** button at the top of this page, then **Download ZIP**. Unpack it somewhere simple, such as
+`C:\hopeops3`.
+
+### Step 3. Put your files together
+
+For example:
+
+```
+C:\bo3\disc.iso          your disc's image (a folder with the disc's files is fine too)
+C:\bo3\4156091D\         the folder from your Xbox 360, with the update and both packs
+```
+
+### Step 4. Build
+
+Open the project's folder, click its address bar, type `cmd` and press Enter. In the black window, type this with your
+own paths:
+
+```bat
+build.bat "C:\bo3\disc.iso" "C:\bo3\4156091D"
+```
+
+First it sets up its tools. Then it checks your files, and stops with a message if one is the wrong version. After that
+**it works for hours the first time**, because it translates and compiles the whole game. Leave it running. If it stops, run the same line again: it
+goes on from where it was.
+
+<details>
+<summary>On Linux</summary>
 
 ```sh
 docker build -t hopeops3 .
 docker run --rm -v "$PWD:/port" -v /path/to/disc:/game:ro -v /path/to/4156091D:/dlc:ro \
     -e GAME=/game -e DLC=/dlc hopeops3 bash switch/build_bo3.sh
 ```
+</details>
 
-The first build takes hours: it translates and compiles the whole game. Later ones only do what changed. If it stops with
-"Killed", there was too little memory: set `JOBS=1` and start it again.
+### Step 5. Copy to the SD card
 
-Then copy the two folders in `out\sd` (`switch` and `bo3-nx2`) to the root of the SD card:
+In `out\sd` are two folders, `switch` and `bo3-nx2`. Copy both to the **root** of the SD card, so that it looks like this:
 
 ```
-sdmc:/switch/bo3-nx2/bo3-nx2.nro    the launcher
-sdmc:/bo3-nx2/bin/                  bo3.nro (Multiplayer), bo3zm.nro (Zombies)
-sdmc:/bo3-nx2/game/                 your disc's files
-sdmc:/bo3-nx2/dlc/                  your title update and packs
+SD card
+├── switch\bo3-nx2\bo3-nx2.nro    the launcher
+└── bo3-nx2\
+    ├── bin\                      the game programs
+    ├── game\                     your disc's files
+    └── dlc\                      your update and packs
 ```
 
-## Play
+### Step 6. Play
 
-Hold **R** while starting any game, so that the Homebrew Menu has a game's memory. Choose *Black Ops III*, then
-Multiplayer or Zombies. Start the game from its launcher, never `bo3.nro` or `bo3zm.nro` by themselves.
+1. On the Switch 2, **hold R while you start any game**. The Homebrew Menu opens. Holding R is important: without it there
+   is not enough memory.
+2. Choose **Black Ops III**.
+3. The bar at the bottom should say **READY TO PLAY**. If not, it shows what is missing.
+4. Choose **Multiplayer** or **Zombies**. Have fun!
 
-**Do not start homebrew made for the first Switch on a Switch 2.** It can lock the console until a forced restart.
+The picture can stop for a moment the first time something new appears. That gets better as you play.
 
-The settings are described in the launcher and in [docs/SETTINGS.md](docs/SETTINGS.md).
+> **Never start homebrew made for the first Switch on a Switch 2.** It can lock the console until you force a restart.
 
-## When something goes wrong
+## Split screen
 
-Set **Log** to **Detailed** in the launcher's settings, make it happen again, and use **Help and tools > Report a
-problem**. Open an issue with `report.txt`, and `bo3.log` if the problem is speed. Never attach game files or the
-programs you built.
+Zombies for 2 to 4 players on one console, which the Xbox 360 version never had.
 
-Please do not take this build's problems to the original project: it does not make or support it.
+1. Give each player a full controller: a Pro Controller or a pair of Joy-Con. One Joy-Con on its side has too few buttons.
+2. In the launcher: **Settings > Zombies players**, then 2, 3 or 4.
+3. Start **Zombies**. Player 1 chooses Play, and the others come to the lobby **by themselves**. Wait until every name is
+   there, then start.
 
-## How it works
+It is new: it works in the test version on a PC, and nobody has measured its speed on a Switch 2 yet. Try 2 players first.
+
+## Something went wrong
+
+| What you see | What to do |
+| --- | --- |
+| `Start Docker Desktop first.` | Open Docker Desktop, wait until it is running, and build again |
+| `This disc's default.xex is not the USA/Europe disc's` | Your disc is another version. This port cannot use it |
+| `This is title update …, and the port is made for title update 8` | Wrong update with the right name. See [the table](#which-version-of-the-game) |
+| `has no title update package` | Point the build at the `4156091D` folder itself |
+| The build stops with `Killed` | Not enough memory. Type `set JOBS=1`, press Enter, and build again |
+| Launcher: `Title update 8 and Compatibility Packs 1 and 2 are needed` | Copy them to `bo3-nx2\dlc` on the SD card |
+| Launcher: `Not enough memory` | Close it, then hold **R** while starting a game to open the Homebrew Menu |
+| It is slow | **Settings**: choose 720p, and turn Multisampling off |
+
+Still stuck? In the launcher, set **Settings > Log** to **Detailed**, make it happen again, then use **Help and tools >
+Report a problem**. Open an issue here with `report.txt`, and `bo3.log` if it is about speed. Never attach game files or
+the programs you built.
+
+Please do not take this port's problems to the original projects: they do not make or support it.
+
+## Questions
+
+**Can I just download the finished game?** No. [Releases](../../releases) has only the launcher. The finished programs contain the game's code, which is not ours to give.
+That is why you build them from your own copy.
+
+**Does it have the campaign?** No. The Xbox 360 version never had one.
+
+**How well does it run?** One measured Zombies session averaged 57 fps, with 43 at the lowest, at 1080p with Multisampling
+and Edge smoothing on. That was before the Enhanced picture was added. 720p is lighter.
+
+**Which maps work?** Shadows of Evil and The Giant play from start to game over. Multiplayer plays with bots.
+
+**Can we play over a network?** There are settings for the local network and for a relay server, carried over from the
+original project.
+
+**What do the settings do?** The launcher explains each one, and [docs/SETTINGS.md](docs/SETTINGS.md) lists them all.
+
+## For developers
+
+<details>
+<summary>How it works, and what is where</summary>
 
 [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) translates the game's PowerPC code into C++. The runtime here
 stands in for the console: its system, its sound, and its graphics chip, whose commands and shaders become Vulkan.
@@ -103,6 +206,7 @@ console two or four times over: every symbol of the runtime and of the translate
 (`tools/split_copies.py`), and each copy has its own memory, threads and renderer. They share the graphics device and the
 window, and play together over the game's own System Link through a queue in memory (`runtime/split.h`). Each
 copy mixes its own sound and the first adds them up; a sound for all, or at a place, is played by one copy only.
+</details>
 
 ## Credits
 
@@ -124,6 +228,9 @@ to a food bank, adopt from a shelter. The launcher has thirty such ideas and sho
 (`switch/launcher/kindness.h`). Pull requests with more are welcome, as long as they are things anybody can do and take
 no side in politics.
 
-## Licence
+## Licence and legal
 
 GPL-3.0-only ([LICENSE](LICENSE)). Other people's parts keep their own licences ([THIRD_PARTY.md](THIRD_PARTY.md)).
+
+This is an unofficial fan project. It is not made, approved or supported by Activision, Treyarch, Microsoft or Nintendo,
+and the names belong to their owners.
