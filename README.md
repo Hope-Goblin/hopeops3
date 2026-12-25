@@ -191,6 +191,8 @@ Extract the SD ZIP again and repeat the installation steps at the top of this pa
 use your saved `out\sd` folder instead of the ZIP.
 
 Your progress is in `switch\bo3-nx2\saves` and your settings in `switch\bo3-nx2\.env`. Copy both before you wipe a card.
+Copy `switch\bo3-nx2\cache` too: it holds the shaders compiled for your console. Without it they are compiled again as
+you play, and the game loads slower until that is done.
 
 **Upgrading from before 0.6.0?** If your game is in `/bo3-nx2/` at the root of the card, it still works there.
 Back up `saves/` and `.env` in that folder. To update only the launcher, copy `bo3-nx2.nro` to `/switch/`.
