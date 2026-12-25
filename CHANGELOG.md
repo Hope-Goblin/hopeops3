@@ -1,5 +1,10 @@
 # Changes
 
+## 0.5.6
+
+- Split screen stopped on the console as a match began: the linker had dropped the destructors of every player's copy
+  but the first. `tools/split_copies.py` gives them names of their own, and stops the build if any is left without.
+
 ## 0.5.5
 
 - Split screen on the console: another player's graphics and sound registers lay in the first player's memory. Each
