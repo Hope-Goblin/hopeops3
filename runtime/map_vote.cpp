@@ -58,6 +58,7 @@
 //
 // Everything runs on the server's thread.
 #include <ppc_recomp_shared.h>
+#include "random_seed.h"
 #include "title.h"
 #include "map_vote.h"
 #include "env.h"
@@ -188,7 +189,7 @@ namespace
     bool g_carrying = false;                    // and this is it
     uint32_t g_keptFrom = 0;                    // where the clients were
     std::vector<Kept> g_kept;
-    std::mt19937 g_random{ std::random_device{}() };
+    std::mt19937 g_random{ RandomSeed() };
 
     // A line for the players, as the script's message builder makes it: text
     // as it is after 0x15, a string reference bare, and 0x14 before one that

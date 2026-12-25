@@ -1,5 +1,10 @@
 # Changes
 
+## 0.5.3
+
+- Split screen: the other players join on the console too. The Switch's random numbers were the same in every run, so
+  every player had the same identity and nobody heard the others. The same kept two consoles from meeting on a network.
+
 ## 0.5.2
 
 - Split screen goes to the Zombies lobby by itself. Before, choosing Multiplayer in the menu there ended the session.

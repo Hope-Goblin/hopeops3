@@ -1,4 +1,6 @@
 // The sign-in screen and who it signed in (signin.h).
+#include "random_seed.h"
+#include "split.h"
 #include "signin.h"
 #include "log.h"
 #include "kernel/kernel.h"
@@ -109,9 +111,8 @@ namespace
     // A number no profile of the book has.
     uint64_t NewId(const Book& book)
     {
-        std::random_device random;
         uint64_t id = 0;
-        do id = ((uint64_t(random()) << 32) | random()) & 0xFFFFFFFFFFFFull;
+        do id = ((uint64_t(RandomSeed()) << 32) | RandomSeed()) & 0xFFFFFFFFFFFFull;
         while (id < 0x10000 || std::any_of(book.profiles.begin(), book.profiles.end(), [&](const Profile& p) { return p.id == id; }));
         return id;
     }
@@ -161,6 +162,19 @@ namespace
             LOGI("signin: the profiles were another machine's; %zu have new numbers here", book.profiles.size());
         }
         book.machine = machine;
+        // Every Switch's first profile had this number once (random_seed.h), and so had every
+        // player's in split screen: another player's here is not the first console's.
+        constexpr uint64_t kEveryones = 0xBB5C22AE9EF6ull;
+        if (split::Index() && book.first == kEveryones)
+            for (Profile& profile : book.profiles)
+                if (profile.id == kEveryones)
+                {
+                    profile.id = book.first = NewId(book);
+                    kernel::MovePlayerData(kEveryones, profile.id);
+                    changed = true;
+                    LOGI("signin: %s has a number of his own now, %012llx", profile.name.c_str(), (unsigned long long)profile.id);
+                    break;
+                }
         auto first = std::find_if(book.profiles.begin(), book.profiles.end(), [&](const Profile& p) { return p.id == book.first; });
         if (first == book.profiles.end())
         {

@@ -6,6 +6,7 @@
 // parts of it a private match needs: sessions, invitations, and Live storage
 // kept on this machine.
 #include <ppc_recomp_shared.h>
+#include "../random_seed.h"
 #include "kernel.h"
 #include "objects.h"
 #include "last_error.h"
@@ -496,7 +497,7 @@ namespace
 
     void RandomBytes(uint8_t* p, size_t n)
     {
-        thread_local std::mt19937 rng{ std::random_device{}() };
+        thread_local std::mt19937 rng{ RandomSeed() };
         for (size_t i = 0; i < n; i++) p[i] = uint8_t(rng());
     }
 

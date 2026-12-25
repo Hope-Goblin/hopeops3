@@ -17,6 +17,7 @@
 // relay everyone is strangers too, so there it goes only to the players this
 // copy invited, one by one: nobody else on the relay learns of a private
 // match or has what it takes to join it.
+#include "../random_seed.h"
 #include "copy_lock.h"
 #include "transport.h"
 #include "../kernel/kernel.h"
@@ -112,7 +113,7 @@ namespace
         bool Start() override
         {
             if (!transport_->Open()) return false;
-            instance_ = std::random_device{}();
+            instance_ = RandomSeed();
             // What the process holds -- the profile, which copy of the save
             // folder this is, the name, the lan switches -- was read on the main
             // thread before the start's own began (service.h, Inputs): this thread

@@ -1,3 +1,4 @@
+#include "../random_seed.h"
 #include "../online/arrival.h"
 // XNet / Winsock over host UDP sockets, enough for system link on one machine,
 // or over the online service (online/service.h) when one is built in. Every
@@ -464,7 +465,7 @@ PPC_FUNC(__imp__NetDll_XNetRandom)
     uint32_t length = ctx.r5.u32;
     if (auto* p = GuestPtr<uint8_t>(ctx.r4.u32))
     {
-        thread_local std::mt19937 rng{ std::random_device{}() };
+        thread_local std::mt19937 rng{ RandomSeed() };
         for (uint32_t i = 0; i < length; i++) p[i] = uint8_t(rng());
     }
     ctx.r3.u64 = 0;
