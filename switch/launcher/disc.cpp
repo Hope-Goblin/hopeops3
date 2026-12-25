@@ -137,6 +137,9 @@ disc::Image disc::Read(const std::string& iso)
         }
     }
     std::sort(image.files.begin(), image.files.end(), [](const File& a, const File& b) { return a.path < b.path; });
+    // The programs last: with them in place the game counts as installed, and a copy may be stopped before.
+    std::stable_partition(image.files.begin(), image.files.end(), [](const File& f) {
+        return f.path.size() < 4 || f.path.compare(f.path.size() - 4, 4, ".xex") != 0; });
     return image;
 }
 

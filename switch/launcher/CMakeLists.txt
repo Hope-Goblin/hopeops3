@@ -58,8 +58,8 @@ else()
     endif()
 endif()
 message(STATUS "bo3-nx launcher icon: ${NRO_ICON}")
-# The Switch 2's is bo3-nx2 (sdmc:/switch/bo3-nx2/bo3-nx2.nro, its files in
-# sdmc:/bo3-nx2), so one card can carry both builds.
+# The Switch 2's is bo3-nx2 (sdmc:/switch/bo3-nx2.nro, its files in
+# sdmc:/switch/bo3-nx2), so one card can carry both builds.
 if(NINTENDO_SWITCH2)
     set(AW_NX_NAME bo3-nx2)
 else()

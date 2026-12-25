@@ -26,4 +26,5 @@ if not exist out mkdir out
 echo === Port (run build.bat again to go on after an error)
 docker run --rm -e JOBS=%JOBS% -e COPY_GAME=%COPY_GAME% -e "PROJECT_URL=%PROJECT_URL%" -e "GAME=%GAMEPATH%" -e DLC=/dlc -v hopeops3-work:/port -v "%GAMEMOUNT%" -v "%~f2:/dlc:ro" -v "%cd%:/source:ro" -v "%cd%\out:/result" hopeops3 bash /source/switch/container.sh || exit /b 1
 echo.
-echo Done. Copy the two folders in "%cd%\out\sd" ("switch" and "bo3-nx2") to the root of the SD card.
+echo Done. Copy the two folders in "%cd%\out\sd" ("switch" and "bo3-game") to the root of the SD card.
+echo Then paste your disc image and your 4156091D folder into "bo3-game" on the card.

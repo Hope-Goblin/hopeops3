@@ -1,6 +1,6 @@
 # Settings
 
-The launcher keeps them in `sdmc:/bo3-nx2/.env`, one `NAME=value` a line. A line that is not there means the default.
+The launcher keeps them in `sdmc:/switch/bo3-nx2/.env`, one `NAME=value` a line. A line that is not there means the default.
 Lines the launcher does not know stay as they are, so the ones under "By hand" can be added there.
 
 | In the launcher | Line | Values |

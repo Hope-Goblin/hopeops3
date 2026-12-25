@@ -53,7 +53,7 @@ namespace
     constexpr const char* kProjectUrl = AW_NX_PROJECT_URL;
     // The launcher itself, as the Homebrew Menu started it: what an update replaces.
 #if defined(__SWITCH2__)
-    std::string g_program = "sdmc:/switch/bo3-nx2/bo3-nx2.nro";
+    std::string g_program = "sdmc:/switch/bo3-nx2.nro";
 #else
     std::string g_program = "sdmc:/switch/bo3-nx/bo3-nx.nro";
 #endif
@@ -92,23 +92,34 @@ namespace
         return stat(path, &st) == 0 && S_ISREG(st.st_mode);
     }
 
-    // The disc images the player put in sdmc:/bo3-nx.
-    std::vector<std::string> DiscImages()
+    // What waits to be installed: in the folder to paste into, and the disc
+    // images beside the game's folders, as before 0.6.0.
+    content::Pasted Pasted()
     {
-        std::vector<std::string> images;
+#if defined(__SWITCH2__)
+        content::Pasted out = content::Look(home::kPaste);
+#else
+        content::Pasted out;
+#endif
         if (DIR* dir = opendir(Folder()))
         {
             while (dirent* entry = readdir(dir))
             {
                 const size_t length = std::strlen(entry->d_name);
                 if (length > 4 && strcasecmp(entry->d_name + length - 4, ".iso") == 0)
-                    images.push_back(std::string(Folder()) + "/" + entry->d_name);
+                    out.images.push_back(std::string(Folder()) + "/" + entry->d_name);
             }
             closedir(dir);
         }
-        std::sort(images.begin(), images.end());
-        return images;
+        return out;
     }
+
+    // The folder to paste into, as the texts name it.
+#if defined(__SWITCH2__)
+    constexpr const char* kPasteWritten = "bo3-game";
+#else
+    constexpr const char* kPasteWritten = "sdmc:/bo3-nx";
+#endif
 
     // .env: one NAME=value a line. Lines the launcher does not manage stay as
     // they are, in their order; an empty value is no line at all, which is
@@ -329,8 +340,12 @@ namespace
 
         void Load()
         {
+#if defined(__SWITCH2__)
+            mkdir(home::kPaste, 0777);   // there to paste into, from the first start
+#endif
             env.Load();
             found = content::Scan(GameFolder(), DlcFolder());
+            pasted = Pasted();
             console = report::Read();
             nickname = Nickname();
             MakeSettings();
@@ -421,11 +436,11 @@ namespace
         bool pictures = false;
         Env env;
         content::Found found;
+        content::Pasted pasted;
         report::Console console;
         std::string nickname;
         const char* deed = "";
         std::vector<Setting> settings;
-        std::vector<std::string> images;
         size_t home = 1, card = 1, setting = 0, tool = 0;
         Screen screen = Screen::Home;
         bool continuing = false;
@@ -605,11 +620,18 @@ namespace
         std::string Obstacle(Program program) const
         {
             const bool zombies = program == Program::Zombies;
-            if (zombies ? !found.zombies : !found.multiplayer)
-                return std::string("The game's files are missing: copy your disc's files to ") + GameFolder() +
-                       ", or use Help and tools to install them from a disc image.";
+            const bool files = zombies ? found.zombies : found.multiplayer;
+            if ((!files || !found.UpdateReady()) && pasted.Any())
+                return std::string("Found in ") + kPasteWritten + ": " + pasted.Words() + ". Press X to install.";
+            if (!files)
+                return std::string("Paste your disc image (.iso), title update 8 and Compatibility Packs 1 and 2 into the folder ") + kPasteWritten +
+                       " of the SD card, then start this again and press X to install.";
             if (!found.UpdateReady())
-                return std::string("Title update 8 and Compatibility Packs 1 and 2 are needed. Copy them to ") + DlcFolder() + ".";
+                return std::string("Still missing: ") + (found.titleUpdate.empty() ? "title update 8" : "") +
+                       (found.titleUpdate.empty() && found.MissingCompatibilityPacks() ? " and " : "") +
+                       (!found.MissingCompatibilityPacks() ? "" : !found.compatibility[1] && !found.compatibility[2] ? "Compatibility Packs 1 and 2"
+                        : !found.compatibility[1] ? "Compatibility Pack 1" : "Compatibility Pack 2") +
+                       ". Paste it into the folder " + kPasteWritten + " of the SD card, start this again and press X to install.";
             if (!IsFile(PathOf(program, SplitPlayers()))) return std::string(PathOf(program, SplitPlayers())) + " is missing: copy the port's files to the SD card again.";
             if (!envHasNextLoad()) return "This loader cannot start another program. Start the port from the Homebrew Menu.";
             if (!console.application || console.memory < kLeastMemory)
@@ -687,7 +709,7 @@ namespace
                 { Action::Multiplayer, "MULTIPLAYER", "", "Play with bots, on your network or online, and run Freerun." },
                 { Action::Zombies, "ZOMBIES", "", "Fight the dead alone or together. Pick the map in the lobby." },
                 { Action::Settings, "SETTINGS", "", "Name, network, controls, display and log." },
-                { Action::Tools, "HELP AND TOOLS", "", "Install from a disc image, report a problem, credits." },
+                { Action::Tools, "HELP AND TOOLS", "", "Install your game, report a problem, credits." },
                 { Action::Quit, "QUIT", "", "Back to the Homebrew Menu." },
             };
         }
@@ -695,10 +717,10 @@ namespace
         std::vector<Entry> Tools() const
         {
             std::vector<Entry> all = {
-                { Action::Install, "Install from a disc image",
-                  images.empty() ? "No image found" : images.size() == 1 ? "1 image found" : std::to_string(images.size()) + " images found",
-                  "Copies the game's files out of an .iso of your own disc, put in sdmc:/bo3-nx. A file that large needs an "
-                  "exFAT card. Once it is done the image can be deleted." },
+                { Action::Install, "Install your game", pasted.Any() ? "Found" : "Nothing found",
+                  (pasted.Any() ? "Found: " + pasted.Words() + ". " : std::string()) + "Paste your disc image (.iso), title update 8 and the packs into " +
+                      kPasteWritten + " on the SD card, then press A here. The image is copied out, which takes some minutes, and can be deleted "
+                      "afterwards. The update and the packs are moved. A file as large as the image needs an exFAT card." },
                 { Action::Update, "Check for updates", newer.version.empty() ? "" : "Get " + newer.version,
                   newer.version.empty()
                       ? "Asks the project's page on GitHub for a newer launcher. Nothing is asked until you press A, and nothing is replaced "
@@ -731,13 +753,14 @@ namespace
             else if ((down & HidNpadButton_AnyUp) && !above) home = card;
             if (home < 2) card = home;
             if (down & HidNpadButton_Plus) leaving = true;
+            if ((down & HidNpadButton_X) && pasted.Any()) { Install(); return; }
             if (!(down & HidNpadButton_A)) return;
             switch (Entries()[home].action)
             {
             case Action::Multiplayer: Start(Program::Multiplayer); break;
             case Action::Zombies: Start(Program::Zombies); break;
             case Action::Settings: Go(Screen::Settings); break;
-            case Action::Tools: images = DiscImages(); Go(Screen::Tools); break;
+            case Action::Tools: pasted = Pasted(); Go(Screen::Tools); break;
             case Action::Quit: leaving = true; break;
             default: break;
             }
@@ -812,31 +835,40 @@ namespace
             Say(kGood, "The launcher is updated. Quit and open it again.");
         }
 
-        // The disc's image in sdmc:/bo3-nx copied out whole. The screen shows how
-        // far it is, and B stops it; a copy started again keeps what is there.
+        // What was pasted, put in its place: the update and the packs moved, the
+        // disc's image copied out whole. The screen shows how far it is, and B
+        // stops it; a copy started again keeps what is there.
         void Install()
         {
-            images = DiscImages();
-            if (images.empty())
+            const auto over = [&](Color color, const std::string& text) {
+                found = content::Scan(GameFolder(), DlcFolder());
+                pasted = Pasted();
+                Say(color, text);
+            };
+            pasted = Pasted();
+            if (!pasted.Any())
             {
-                Say(kWarn, "There is no .iso in sdmc:/bo3-nx yet. Put your disc's image there first.");
+                Say(kWarn, std::string("There is nothing to install in ") + kPasteWritten + " yet. Put your disc image, the update and the packs there first.");
                 return;
             }
-            std::string done;
-            bool any = false;
-            for (const std::string& path : images)
+            ShowProgress("Looking at what is there", 0, 0, "");
+            mkdir(Folder(), 0777);
+            if (const std::string error = content::Move(pasted, GameFolder(), DlcFolder()); !error.empty()) { over(kBad, error + "."); return; }
+            std::string done, gone;
+            bool any = !pasted.packages.empty() || !pasted.unpacked.empty();
+            for (const std::string& path : pasted.images)
             {
-                const std::string name = path.substr(std::strlen(Folder()) + 1);
+                const std::string name = path.substr(path.rfind('/') + 1);
                 ShowProgress("Reading " + name, 0, 0, "");
                 const disc::Image image = disc::Read(path);
                 if (!image.error.empty())
                 {
-                    Say(kBad, name + " " + image.error + ".");
-                    return;
+                    done += (done.empty() ? "" : " ") + name + " " + image.error + ".";
+                    continue;
                 }
                 if (!image.IsGameDisc())
                 {
-                    done += (done.empty() ? "" : " ") + name + " is not a Black Ops III disc.";
+                    done += (done.empty() ? "" : " ") + name + " is not a Black Ops III disc, and was left alone.";
                     continue;
                 }
                 double drawn = 0;
@@ -854,16 +886,15 @@ namespace
                     });
                 if (!error.empty())
                 {
-                    found = content::Scan(GameFolder(), DlcFolder());
-                    if (error == "stopped") Say(kWarn, "Stopped. Install again to carry on from here.");
-                    else Say(kBad, error);
+                    if (error == "stopped") over(kWarn, "Stopped. Install again to carry on from here.");
+                    else over(kBad, error);
                     return;
                 }
                 any = true;
-                done += (done.empty() ? "" : " ") + name + " is installed, and can be deleted now.";
+                gone += (gone.empty() ? "" : " and ") + name;
             }
-            found = content::Scan(GameFolder(), DlcFolder());
-            Say(any ? kGood : kWarn, done);
+            over(any ? kGood : kWarn, (any ? "Installed." : "") + std::string(gone.empty() ? "" : " You can delete " + gone + " from the SD card now.") +
+                                          (done.empty() ? "" : (any ? " " : "") + done));
         }
 
         void StepSettings(u64 down)
@@ -1025,7 +1056,8 @@ namespace
             draw.Shape({ { from - 9.6f, y - 0.5f }, { from + 9.6f, y - 0.5f }, { from, y + 11 } }, kAccent);
             const float lead = draw.Text(Font::Body, 25, from + 26, y - 16, kindness::kLead, kDim);
             draw.Text(Font::Body, 25, from + 26 + lead + 7, y - 16, deed, kText);
-            DrawFooter({ { "A", home < 2 ? "Play" : home == 4 ? "Quit" : "Open" }, { "dpad", "Choose" }, { "+", "Quit" } });
+            if (pasted.Any()) DrawFooter({ { "A", home < 2 ? "Play" : home == 4 ? "Quit" : "Open" }, { "X", "Install" }, { "dpad", "Choose" }, { "+", "Quit" } });
+            else DrawFooter({ { "A", home < 2 ? "Play" : home == 4 ? "Quit" : "Open" }, { "dpad", "Choose" }, { "+", "Quit" } });
         }
 
         void Mark(float x, float y, bool good)

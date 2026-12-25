@@ -223,3 +223,110 @@ std::string content::ExtractFile(const std::string& packagePath, const char* nam
     }
     return "";
 }
+
+namespace
+{
+    void LookIn(const std::string& folder, content::Pasted& out, int depth)
+    {
+        if (depth > 6) return;
+        if (out.unpacked.empty() && IsFile(folder + "/default.xex") && IsFile(folder + "/default_zm.xex"))
+        {
+            out.unpacked = folder;
+            return;
+        }
+        std::vector<std::string> folders;
+        DIR* dir = opendir(folder.c_str());
+        if (!dir) return;
+        while (dirent* entry = readdir(dir))
+        {
+            if (entry->d_name[0] == '.') continue;
+            const std::string path = folder + "/" + entry->d_name;
+            struct stat st{};
+            if (stat(path.c_str(), &st) != 0) continue;
+            if (S_ISDIR(st.st_mode)) { folders.push_back(path); continue; }
+            const size_t length = path.size();
+            if (length > 4 && strcasecmp(path.c_str() + length - 4, ".iso") == 0) { out.images.push_back(path); continue; }
+            Package package;
+            if (!S_ISREG(st.st_mode) || st.st_size < 0xD000 || !Read(path, package)) continue;
+            if (package.type != kTitleUpdate && package.type != kMarketplaceContent) continue;
+            out.update |= package.type == kTitleUpdate;
+            out.packages.push_back(path);
+        }
+        closedir(dir);
+        for (const std::string& below : folders) LookIn(below, out, depth + 1);
+    }
+
+    std::string Name(const std::string& path) { return path.substr(path.rfind('/') + 1); }
+
+    // A file or folder to its place; one there already with the same size is
+    // the same one, and stays.
+    bool MoveOne(const std::string& from, const std::string& to)
+    {
+        struct stat a{}, b{};
+        if (stat(from.c_str(), &a) != 0) return false;
+        if (stat(to.c_str(), &b) == 0)
+        {
+            if (S_ISDIR(a.st_mode) != S_ISDIR(b.st_mode)) return false;
+            if (S_ISDIR(a.st_mode))
+            {
+                std::vector<std::string> names;
+                DIR* dir = opendir(from.c_str());
+                if (!dir) return false;
+                while (dirent* entry = readdir(dir))
+                    if (std::strcmp(entry->d_name, ".") && std::strcmp(entry->d_name, "..")) names.push_back(entry->d_name);
+                closedir(dir);
+                bool ok = true;
+                for (const std::string& name : names) ok = MoveOne(from + "/" + name, to + "/" + name) && ok;
+                return ok;
+            }
+            if (a.st_size == b.st_size) return true;
+            if (std::remove(to.c_str()) != 0) return false;
+        }
+        return std::rename(from.c_str(), to.c_str()) == 0;
+    }
+}
+
+std::string content::Pasted::Words() const
+{
+    std::vector<std::string> parts;
+    if (!images.empty()) parts.push_back(images.size() == 1 ? "a disc image" : std::to_string(images.size()) + " disc images");
+    if (!unpacked.empty()) parts.push_back("the disc's files");
+    if (update) parts.push_back("a title update");
+    if (Packs()) parts.push_back(Packs() == 1 ? "1 pack" : std::to_string(Packs()) + " packs");
+    std::string words;
+    for (size_t i = 0; i < parts.size(); i++) words += (i == 0 ? "" : i + 1 == parts.size() ? " and " : ", ") + parts[i];
+    return words;
+}
+
+content::Pasted content::Look(const std::string& folder)
+{
+    Pasted out;
+    LookIn(folder, out, 0);
+    std::sort(out.images.begin(), out.images.end());
+    return out;
+}
+
+std::string content::Move(const Pasted& pasted, const std::string& gameFolder, const std::string& dlcFolder)
+{
+    std::string failed;
+    if (!pasted.packages.empty()) mkdir(dlcFolder.c_str(), 0777);
+    for (const std::string& path : pasted.packages)
+        if (!MoveOne(path, dlcFolder + "/" + Name(path)) && failed.empty()) failed = Name(path);
+    if (!pasted.unpacked.empty())
+    {
+        mkdir(gameFolder.c_str(), 0777);
+        std::vector<std::string> names;
+        if (DIR* dir = opendir(pasted.unpacked.c_str()))
+        {
+            while (dirent* entry = readdir(dir))
+                if (entry->d_name[0] != '.' && strcasecmp(entry->d_name, "$SystemUpdate") != 0) names.push_back(entry->d_name);
+            closedir(dir);
+        }
+        // The programs last: with them in place, the game counts as installed.
+        std::stable_partition(names.begin(), names.end(), [](const std::string& name) {
+            return name.size() < 4 || strcasecmp(name.c_str() + name.size() - 4, ".xex") != 0; });
+        for (const std::string& name : names)
+            if (!MoveOne(pasted.unpacked + "/" + name, gameFolder + "/" + name) && failed.empty()) failed = name;
+    }
+    return failed.empty() ? "" : failed + " could not be moved to its place";
+}

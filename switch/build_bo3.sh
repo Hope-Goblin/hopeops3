@@ -4,7 +4,7 @@
 #   GAME=<disc .iso or folder> DLC=<Content/0000000000000000/4156091D> switch/build_bo3.sh
 #   TITLES="bo3 bo3zm"   the multiplayer, the zombies (default: both)
 #   PROJECT_URL=<url>    a fork's own page: where problems are reported, and updates looked for
-#   COPY_GAME=0          the programs alone, without the game's files (several GB)
+#   COPY_GAME=1          the game's files too (several GB), instead of installing them on the console
 #   JOBS=<n>             parallel compiles (default 2: a recompiled file takes 1-2 GB)
 # Needs devkitPro with ouncebrew/ounce-devkit, clang 20, CMake, Ninja, Python 3.
 # The programs hold the game's code: they are the player's, never to be shared.
@@ -28,11 +28,12 @@ echo; echo "==> the launcher"
 cmake -S switch/launcher -B out/switch2-launcher -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$SW2" \
     ${PROJECT_URL:+-DAW_NX_PROJECT_URL="$PROJECT_URL"} > /dev/null
 ninja -C out/switch2-launcher -j "$JOBS"
-mkdir -p "$SD/switch/bo3-nx2" "$SD/bo3-nx2/bin" "$SD/bo3-nx2/game" "$SD/bo3-nx2/dlc"
-cp out/switch2-launcher/bo3-nx2.nro "$SD/switch/bo3-nx2/"
-for t in $TITLES; do cp out/switch2-$t/$t*.nro "$SD/bo3-nx2/bin/"; done   # bo3zm2 and bo3zm4: split screen
-if [ "${COPY_GAME:-1}" = 1 ]; then
+mkdir -p "$SD/switch/bo3-nx2/bin" "$SD/bo3-game"
+cp out/switch2-launcher/bo3-nx2.nro "$SD/switch/"
+printf 'Paste here: your Black Ops III disc image (.iso) and your 4156091D folder\r\n(title update 8, Compatibility Packs 1 and 2). Then press X in the launcher.\r\n' > "$SD/bo3-game/PASTE YOUR GAME HERE.txt"
+for t in $TITLES; do cp out/switch2-$t/$t*.nro "$SD/switch/bo3-nx2/bin/"; done   # bo3zm2 and bo3zm4: split screen
+if [ "${COPY_GAME:-0}" = 1 ]; then
     echo; echo "==> the disc's files and the packages (several GB; only what is missing)"
-    python3 switch/bo3_files.py card "$GAME" "$DLC" "$SD/bo3-nx2"
+    python3 switch/bo3_files.py card "$GAME" "$DLC" "$SD/switch/bo3-nx2"
 fi
 echo; echo "==> done: $SD"

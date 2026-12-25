@@ -1,5 +1,5 @@
 // The stand-in for the console (switch.h). HOST_SCRIPT is what is pressed, a
-// letter each: u d l r a b + , '.' for half a second without, 's' for a
+// letter each: u d l r a b x + , '.' for half a second without, 's' for a
 // picture (<HOST_OUT>/<n>.ppm). The run ends with the script.
 //   HOST_LINES=720     no 1080p window
 //   HOST_APPLET=1      started from the album
@@ -41,6 +41,7 @@ void padUpdate(PadState* pad)
     case 'r': pad->down = HidNpadButton_AnyRight; break;
     case 'a': pad->down = HidNpadButton_A; break;
     case 'b': pad->down = HidNpadButton_B; break;
+    case 'x': pad->down = HidNpadButton_X; break;
     case '+': pad->down = HidNpadButton_Plus; break;
     case '.': wait = 30; break;
     case 's': wanted = true; break;

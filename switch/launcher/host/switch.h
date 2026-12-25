@@ -15,7 +15,7 @@ using Result = u32;
 
 enum : u64
 {
-    HidNpadButton_A = 1 << 0, HidNpadButton_B = 1 << 1, HidNpadButton_Y = 1 << 3, HidNpadButton_Plus = 1 << 10,
+    HidNpadButton_A = 1 << 0, HidNpadButton_B = 1 << 1, HidNpadButton_X = 1 << 2, HidNpadButton_Y = 1 << 3, HidNpadButton_Plus = 1 << 10,
     HidNpadButton_AnyLeft = 1 << 12, HidNpadButton_AnyUp = 1 << 13, HidNpadButton_AnyRight = 1 << 14, HidNpadButton_AnyDown = 1 << 15,
 };
 enum { HidNpadStyleSet_NpadStandard = 0, PIXEL_FORMAT_RGBA_8888 = 1, AccountServiceType_Application = 0 };

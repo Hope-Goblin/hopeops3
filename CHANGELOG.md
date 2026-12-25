@@ -1,5 +1,13 @@
 # Changes
 
+## 0.6.0
+
+- One folder to paste into: `bo3-game`, at the root of the SD card. Put your disc image (`.iso`), title update 8 and the
+  packs there, start the launcher and press **X**. It copies the disc out of the image, and moves the update and the packs.
+- The launcher is `switch/bo3-nx2.nro`, and what it keeps is in `switch/bo3-nx2`. A card that has the game in `bo3-nx2`
+  at the root still works as it is.
+- The build makes the programs alone. `COPY_GAME=1` still puts the game's files beside them.
+
 ## 0.5.8
 
 - Three and four players: the program ran out of memory as it started. What no player's console uses of the shared block

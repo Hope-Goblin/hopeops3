@@ -48,10 +48,10 @@ Content\0000000000000000\4156091D\
 
 | You have | Accepted | What to do with it |
 | --- | --- | --- |
-| **A disc image** (`.iso`) | **Yes** | Give it to `build.bat`. The launcher on the console can also install it, see [a clean SD card](#a-clean-sd-card-later) |
-| **The disc's files in a folder** (`default.xex`, `default_zm.xex`, many `.ff` and `.xpak`) | **Yes** | Give the folder to `build.bat`. On the card it is `bo3-nx2\game` |
+| **A disc image** (`.iso`) | **Yes** | Give it to `build.bat`, and paste it into `bo3-game` on the SD card |
+| **The disc's files in a folder** (`default.xex`, `default_zm.xex`, many `.ff` and `.xpak`) | **Yes** | Give the folder to `build.bat`, and paste it into `bo3-game` on the SD card |
 | The disc as a `.7z`, `.zip` or `.rar` | After unpacking | Unpack it first. What comes out is one of the two above |
-| **The update and the packs**, as the Xbox 360 keeps them (long names without an ending) | **Yes, as they are** | Keep them in the `4156091D` folder. On the card they go into `bo3-nx2\dlc`, with or without their folders |
+| **The update and the packs**, as the Xbox 360 keeps them (long names without an ending) | **Yes, as they are** | Keep them in the `4156091D` folder, and paste that into `bo3-game` on the SD card |
 | The update or packs as `.zip` | After unpacking | Unpack the `.zip`, but not the file inside it |
 | A game installed on, or downloaded to, an Xbox 360 (a folder with `.data` files) | No | Only the disc works |
 
@@ -71,7 +71,7 @@ In PowerShell: `Get-FileHash default.xex`. Title ID `4156091D`, media ID `33B8D0
 ### Before you start
 
 - [ ] A Switch 2 that already runs homebrew through [kaiHEN](https://github.com/ouncebrew)
-- [ ] About 10 GB free on its SD card
+- [ ] About 20 GB free on its SD card, which has to be exFAT (10 GB once the disc image is deleted again)
 - [ ] A Windows PC with 16 GB of memory and 60 GB free (Linux works too, see step 4)
 - [ ] The files from the table above
 
@@ -119,15 +119,17 @@ docker run --rm -v "$PWD:/port" -v /path/to/disc:/game:ro -v /path/to/4156091D:/
 
 ### Step 5. Copy to the SD card
 
-In `out\sd` are two folders, `switch` and `bo3-nx2`. Copy both to the **root** of the SD card, so that it looks like this:
+1. In `out\sd` are two folders, `switch` and `bo3-game`. Copy both to the **root** of the SD card.
+2. Paste your disc image and your `4156091D` folder into `bo3-game` on the card.
 
 ```
 SD card
-├── switch\bo3-nx2\bo3-nx2.nro    the launcher
-└── bo3-nx2\
-    ├── bin\                      the game programs
-    ├── game\                     your disc's files
-    └── dlc\                      your update and packs
+├── switch\
+│   ├── bo3-nx2.nro               the launcher
+│   └── bo3-nx2\bin\              the game programs you built
+└── bo3-game\
+    ├── disc.iso                  your disc's image
+    └── 4156091D\                 your update and packs
 ```
 
 ### Step 6. Play
@@ -135,8 +137,10 @@ SD card
 1. On the Switch 2, **hold R while you start any game**. The Homebrew Menu opens. Holding R is important: without it there
    is not enough memory.
 2. Choose **Black Ops III**.
-3. The bar at the bottom should say **READY TO PLAY**. If not, it shows what is missing.
-4. Choose **Multiplayer** or **Zombies**. Have fun!
+3. Press **X** to install what is in `bo3-game`. That takes some minutes, and only happens once. You can delete the disc
+   image from the card afterwards.
+4. The bar at the bottom should say **READY TO PLAY**. If not, it shows what is missing.
+5. Choose **Multiplayer** or **Zombies**. Have fun!
 
 The picture can stop for a moment the first time something new appears. That gets better as you play.
 
@@ -144,17 +148,13 @@ The picture can stop for a moment the first time something new appears. That get
 
 ### A clean SD card later
 
-You build only once. Keep a copy of the whole `out\sd` folder on another drive: to install again, on this card or a new
-one, copy what is inside it to the root of the card. The PC does not have to build anything.
+You build only once. Keep a copy of the whole `out\sd` folder on another drive, and do steps 5 and 6 again. The PC does
+not have to build anything.
 
-If you kept only the programs, the console can get the rest from your own files:
+Your progress is in `switch\bo3-nx2\saves` and your settings in `switch\bo3-nx2\.env`. Copy both before you wipe a card.
 
-1. Copy `switch\bo3-nx2` and `bo3-nx2\bin` (and `bo3-nx2\cache\more.bin`, if you have it) to the card.
-2. Put your disc image, unpacked from any `.zip` or `.7z`, into the card's `bo3-nx2` folder. The card has to be exFAT.
-3. Put the whole `4156091D` folder, with update 8 and both packs, into `bo3-nx2\dlc`. The launcher looks in its folders too.
-4. In the launcher: **Help and tools > Install from a disc image**. Afterwards you can delete the image.
-
-Your progress is in `bo3-nx2\saves` and your settings in `bo3-nx2\.env`. Copy both before you wipe a card.
+**From a version before 0.6.0?** If your game is in a folder `bo3-nx2` at the root of the card, it still works there:
+replace the launcher and leave the rest.
 
 ## Split screen
 
@@ -178,7 +178,7 @@ It is new. In a first test on a Switch 2, two players ran at about 60 fps. Three
 | `This is title update …, and the port is made for title update 8` | Wrong update with the right name. See [the table](#which-version-of-the-game) |
 | `has no title update package` | Point the build at the `4156091D` folder itself |
 | The build stops with `Killed` | Not enough memory. Type `set JOBS=1`, press Enter, and build again |
-| Launcher: `Title update 8 and Compatibility Packs 1 and 2 are needed` | Copy them to `bo3-nx2\dlc` on the SD card |
+| Launcher: `Still missing: …` | Paste what it names into `bo3-game` on the SD card, and press X |
 | Launcher: `Not enough memory` | Close it, then hold **R** while starting a game to open the Homebrew Menu |
 | It is slow | **Settings**: choose 720p, and turn Multisampling off |
 

@@ -33,6 +33,24 @@ namespace content
         bool UpdateReady() const { return !titleUpdate.empty() && MissingCompatibilityPacks() == 0; }
     };
 
+    // What waits in a folder the player pastes into, to be installed.
+    struct Pasted
+    {
+        std::vector<std::string> images;    // .iso files
+        std::vector<std::string> packages;  // Black Ops III's, whatever their names
+        std::string unpacked;               // a folder with the disc's own files
+        bool update = false;                // among the packages: the title update
+        size_t Packs() const { return packages.size() - (update ? 1 : 0); }
+        bool Any() const { return !images.empty() || !packages.empty() || !unpacked.empty(); }
+        std::string Words() const;          // "a disc image, the title update and 2 packs"
+    };
+    Pasted Look(const std::string& folder);
+
+    // The packages into `dlcFolder` and the unpacked disc's files into
+    // `gameFolder`. They are moved, not copied: no time and no space. "" once
+    // all are there, else what went wrong.
+    std::string Move(const Pasted& pasted, const std::string& gameFolder, const std::string& dlcFolder);
+
     // Reads the game folder and every package under the dlc folder: their
     // headers and file tables, a few kilobytes each.
     Found Scan(const char* gameFolder, const char* dlcFolder);

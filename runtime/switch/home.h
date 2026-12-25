@@ -6,7 +6,9 @@
 // builds never share settings, caches or programs. Either may also be kept in
 // the launcher's own folder under sdmc:/switch (sdmc:/switch/bo3-nx2 beside
 // bo3-nx2.nro): that one is used when the game's files are there and not in
-// the folder at the root. The root's is the default, for a card with neither.
+// the folder at the root. For a card with neither, the Switch 2's launcher
+// makes the one under sdmc:/switch, and installs into it what the player
+// pasted into sdmc:/bo3-game; the first Switch's keeps the root's.
 #include <map>
 #include <mutex>
 #include <string>
@@ -17,6 +19,8 @@ namespace home
 #if defined(__SWITCH2__)
     inline constexpr const char* kRoot = "sdmc:/bo3-nx2";
     inline constexpr const char* kInSwitch = "sdmc:/switch/bo3-nx2";
+    // Where the player pastes a disc image, the title update and the packs.
+    inline constexpr const char* kPaste = "sdmc:/bo3-game";
 #else
     inline constexpr const char* kRoot = "sdmc:/bo3-nx";
     inline constexpr const char* kInSwitch = "sdmc:/switch/bo3-nx";
@@ -38,7 +42,12 @@ namespace home
     // Decided once, at the first call (after the SD card is mounted).
     inline const std::string& Folder()
     {
+#if defined(__SWITCH2__)
+        // Programs put at the root by an older version, before the game was: still that folder.
+        static const std::string folder = HasGame(kRoot) || (!HasGame(kInSwitch) && Exists(std::string(kRoot) + "/bin")) ? kRoot : kInSwitch;
+#else
         static const std::string folder = !HasGame(kRoot) && HasGame(kInSwitch) ? kInSwitch : kRoot;
+#endif
         return folder;
     }
 
