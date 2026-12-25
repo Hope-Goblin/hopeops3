@@ -620,7 +620,7 @@ void crash::StartRecorder()
 {
     static std::atomic<bool> once{ false };
     const char* asked = std::getenv("MW2_RECORDER");
-    if (!split::On() || (asked && asked[0] == '0') || once.exchange(true)) return;
+    if (!split::On() || !asked || asked[0] != '1' || once.exchange(true)) return;
     std::thread(Record).detach();
 }
 

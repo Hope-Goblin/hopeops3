@@ -23,8 +23,10 @@ set_source_files_properties(canvas.cpp scenery.cpp main.cpp PROPERTIES COMPILE_O
 set_source_files_properties(fonts.S PROPERTIES COMPILE_OPTIONS "-Wa,-I${CMAKE_CURRENT_SOURCE_DIR}"
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/fonts/ChakraPetch-Bold.ttf")
 # Where this build's faults are reported: shown, with a QR code, by Report a
-# problem, and where Check for updates looks. Empty: the report is only written.
-set(AW_NX_PROJECT_URL "https://github.com/hopegoblin-cr/hopeops3" CACHE STRING "The repository this build comes from")
+# problem, and where Check for updates looks. Empty: the
+# report is only written, and there is no Check for updates. Never an account
+# that is gone: whoever takes its name next could hand out the "update".
+set(AW_NX_PROJECT_URL "" CACHE STRING "The repository this build comes from")
 target_compile_definitions(launcher PRIVATE AW_NX_VERSION="${AW_NX_VERSION}"
     AW_NX_PROJECT_URL="${AW_NX_PROJECT_URL}")
 target_compile_options(launcher PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra>)

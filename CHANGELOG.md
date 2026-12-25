@@ -1,5 +1,11 @@
 # Changes
 
+## 0.5.7
+
+- Split screen: `where1.txt` and `where2.txt` are only kept with `MW2_RECORDER=1`. Keeping them cost a few frames in the
+  first minute of a match.
+- Check for updates is only in the launcher when the build was given a project page (`PROJECT_URL`).
+
 ## 0.5.6
 
 - Split screen stopped on the console as a match began: the linker had dropped the destructors of every player's copy

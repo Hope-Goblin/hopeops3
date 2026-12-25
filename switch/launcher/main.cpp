@@ -694,7 +694,7 @@ namespace
 
         std::vector<Entry> Tools() const
         {
-            return {
+            std::vector<Entry> all = {
                 { Action::Install, "Install from a disc image",
                   images.empty() ? "No image found" : images.size() == 1 ? "1 image found" : std::to_string(images.size()) + " images found",
                   "Copies the game's files out of an .iso of your own disc, put in sdmc:/bo3-nx. A file that large needs an "
@@ -711,6 +711,8 @@ namespace
                 { Action::About, "About this port", "", "Version, credits and licences." },
                 { Action::Back, "Back", "", "" },
             };
+            if (!*kProjectUrl) std::erase_if(all, [](const Entry& entry) { return entry.action == Action::Update; });
+            return all;
         }
 
         void Go(Screen to)

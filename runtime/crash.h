@@ -23,10 +23,11 @@ namespace crash
     void Step(const char* name, const char* what);
     const char* LastStep();
 
-    // The Switch, in split screen: from the first lobby until a match has run for a while, where
+    // The Switch, in split screen and with MW2_RECORDER=1 only (it stops every thread for a moment
+    // each time, which a match feels): from the first lobby until a match has run for a while, where
     // every thread is, some sixty times a second, into where<player>.txt beside the log (the last
     // megabyte of it), and the log without delay: neither the kernel nor the loader says anything
-    // when a program ends there. MW2_RECORDER=0 leaves it out. Elsewhere nothing.
+    // when a program ends there. Elsewhere nothing.
     void StartRecorder();
 
     // The guest never returns, so nothing else can end the process tidily.

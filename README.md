@@ -168,8 +168,8 @@ Please do not take this port's problems to the original projects: they do not ma
 **Can I just download the finished game?** No. [Releases](../../releases) has only the launcher. The finished programs contain the game's code, which is not ours to give.
 That is why you build them from your own copy.
 
-**How do I update?** In the launcher: **Help and tools > Check for updates**. It asks GitHub only when you press A, and
-can replace the launcher by itself. The game programs are different, because they are made on your PC: download the new
+**How do I update?** A launcher built with a project page (`PROJECT_URL`) has **Help and tools > Check for updates**. It
+asks GitHub only when you press A, and can replace the launcher by itself. The game programs are different, because they are made on your PC: download the new
 version of this project and run the build again. That takes much less time than the first one if little has changed. Your settings and progress stay.
 
 **Does it have the campaign?** No. The Xbox 360 version never had one.
