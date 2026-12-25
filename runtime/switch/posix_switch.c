@@ -15,6 +15,8 @@ typedef struct
     FsFile file;
 } FsdevFileHead;
 
+int aw_split_threads(int more, unsigned refused);   // split_shared.cpp
+
 static FsFile* FsdevFile(int fd)
 {
     __handle* handle = __get_handle(fd);
@@ -112,6 +114,7 @@ static void CollectFinished(void)
         if (R_SUCCEEDED(svcWaitSynchronizationSingle(t->thr.handle, 0)))
         {
             threadClose(&t->thr);
+            aw_split_threads(-1, 0);
             __libnx_free(t);
         }
         else g_detached[kept++] = t;

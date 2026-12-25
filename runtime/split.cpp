@@ -7,6 +7,7 @@
 #include "env.h"
 #include "guest.h"
 #include "guest_memory.h"
+#include "crash.h"
 #include "log.h"
 #include "run.h"
 #include "online/transport.h"
@@ -227,6 +228,7 @@ void split::Frame(PPCContext& ctx, uint8_t* base)
         party = State(0);
         lobby = State(1);
         LOGI("split: console %d: party %u, lobby %u", g_index + 1, party, lobby);
+        if (lobby == 2) crash::StartRecorder();
         next = now + 2s;
     }
     if (g_pressing && now - g_pressFrom > 200ms && g_polls >= 4) g_pressing = false;

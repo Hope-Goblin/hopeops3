@@ -1,6 +1,7 @@
 // platform.h for Horizon. Threads are newlib's pthreads, which libnx builds on
 // the kernel's; there are no shared libraries to load.
 #include "../split.h"
+#include "../split_shared.h"
 #include "../platform.h"
 #include "../log.h"
 #include "horizon.h"
@@ -125,7 +126,9 @@ extern "C" Result __wrap_threadCreate(Thread* t, ThreadFunc entry, void* arg, vo
     constexpr size_t kLeast = 1u << 20;
     if (prio == 0x3B) prio = kNormalPriority;
     if (!stack_mem && stack_sz < kLeast) stack_sz = kLeast;
-    return __real_threadCreate(t, entry, arg, stack_mem, stack_sz, prio, cpuid);
+    const Result made = __real_threadCreate(t, entry, arg, stack_mem, stack_sz, prio, cpuid);
+    aw_split_threads(R_SUCCEEDED(made) ? 1 : 0, R_SUCCEEDED(made) ? 0 : made);
+    return made;
 }
 
 void platform::Initialise() { g_mainThread.store(CurrentThread(), std::memory_order_relaxed); }

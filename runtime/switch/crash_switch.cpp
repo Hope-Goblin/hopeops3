@@ -17,6 +17,8 @@ extern "C" {
 #include "../log.h"
 #include "../platform.h"
 #include "../report.h"
+#include "../split.h"
+#include "../split_shared.h"
 #include <ppc_config.h>
 
 #include <switch.h>
@@ -552,6 +554,74 @@ void crash::DumpAllThreads(const char* reason)
 {
     if (reason) std::fprintf(stderr, "\n[E] ==== HANG / THREAD DUMP: %s ====\n", reason);
     platform::PrintBacktrace("caller thread backtrace");
+}
+
+namespace
+{
+    struct Place { Handle handle; uint64_t pc, lr, at[3]; };
+
+    void Record()
+    {
+        svcSetThreadPriority(CUR_THREAD_HANDLE, 0x2A);
+        const Handle self = threadGetCurHandle();
+        const std::string path = home::At(split::Index() ? split::Index() == 1 ? "where2.txt" : split::Index() == 2
+                                                         ? "where3.txt" : "where4.txt" : "where1.txt");
+        FILE* const out = std::fopen(path.c_str(), "w");
+        if (!out) return;
+        static char buffer[64 * 1024];
+        std::setvbuf(out, buffer, _IOFBF, sizeof buffer);
+        constexpr long kMost = 1 << 20;
+        std::vector<Registered> threads;
+        std::vector<Place> last;
+        unsigned inMatch = 0;
+        LOGI("recorder: where this console's threads are goes to %s", path.c_str());
+        for (;;)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(15));
+            inMatch = split::InMatch() ? inMatch + 1 : 0;
+            if (inMatch > 4000) continue;      // it plays: nothing more to catch
+            {
+                std::lock_guard g(g_threadsLock);
+                threads.assign(g_handles.begin(), g_handles.end());
+            }
+            if (std::ftell(out) > kMost) std::fseek(out, 0, SEEK_SET);
+            std::fprintf(out, "= %s heap %zu MB, threads %d, refused %x, step %s\n", mw2log::Stamp(), HeapFree() >> 20,
+                         aw_split_threads(0, 0), aw_split_threads_refused(), crash::LastStep());
+            last.resize(threads.size(), Place{});
+            for (size_t i = 0; i < threads.size(); i++)
+            {
+                if (threads[i].handle == self) continue;
+                // Nothing here may take a lock while the thread is paused.
+                if (R_FAILED(svcSetThreadActivity(threads[i].handle, ThreadActivity_Paused))) continue;
+                ThreadContext c{};
+                const bool got = R_SUCCEEDED(svcGetThreadContext3(&c, threads[i].handle));
+                Place now{ threads[i].handle, Program(c.pc.x), Program(c.lr), {} };
+                uintptr_t fp = got ? c.fp : 0;
+                for (int depth = 0; depth < 3 && Readable(fp); depth++)
+                {
+                    const auto* record = reinterpret_cast<const uintptr_t*>(fp);
+                    now.at[depth] = Program(record[1]);
+                    if (record[0] <= fp) break;
+                    fp = record[0];
+                }
+                svcSetThreadActivity(threads[i].handle, ThreadActivity_Runnable);
+                if (!got || !std::memcmp(&now, &last[i], sizeof now)) continue;
+                last[i] = now;
+                std::fprintf(out, "%zu %.24s %lx %lx %lx %lx %lx\n", i, threads[i].name, (unsigned long)now.pc,
+                             (unsigned long)now.lr, (unsigned long)now.at[0], (unsigned long)now.at[1], (unsigned long)now.at[2]);
+            }
+            std::fflush(out);
+            std::fflush(stderr);
+        }
+    }
+}
+
+void crash::StartRecorder()
+{
+    static std::atomic<bool> once{ false };
+    const char* asked = std::getenv("MW2_RECORDER");
+    if (!split::On() || (asked && asked[0] == '0') || once.exchange(true)) return;
+    std::thread(Record).detach();
 }
 
 void crash::StartHangMonitor() {}

@@ -635,6 +635,7 @@ void crash::DumpAllThreads(const char* reason)
     DumpOtherThreads();
 }
 
+void crash::StartRecorder() {}
 void crash::StartHangMonitor()
 {
     if (g_hangMonitorRunning.exchange(true)) return;

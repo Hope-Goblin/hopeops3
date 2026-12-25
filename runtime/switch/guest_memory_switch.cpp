@@ -101,10 +101,11 @@ uint8_t* guest::Initialise()
     // beyond 64 KB (memalign) from its small pool of at most 128 MB, not
     // from the arena that holds the rest of the heap, and the first run's
     // memalign of the space failed so. Never freed.
-    void* block = std::malloc(size_t(kSpace) + kBlockAlign);
+    const size_t size = split::On() ? aw_split_memory_size() : size_t(kSpace);
+    void* block = std::malloc(size + kBlockAlign);
     if (!block)
     {
-        LOGE("guest memory: no 4 GB block in the heap (heap %zu MB, %zu MB free)", HeapTotal() >> 20,
+        LOGE("guest memory: no block of %zu MB in the heap (heap %zu MB, %zu MB free)", size >> 20, HeapTotal() >> 20,
              HeapFree() >> 20);
         return nullptr;
     }
@@ -114,7 +115,7 @@ uint8_t* guest::Initialise()
     const uint64_t apertureEnd = uint64_t(kApertureBase) + (kPhysicalEnd - kPhysicalBase);
     if (split::On())
     {
-        std::memset(g_base, 0, size_t(kSpace));
+        std::memset(g_base, 0, size);
         aw_split_give_memory(g_base);
     }
     else std::memset(g_base, 0, kApertureBase);
@@ -123,8 +124,8 @@ uint8_t* guest::Initialise()
     const uint32_t image = uint32_t(PPC_IMAGE_BASE);
     const uint32_t tableBase = uint32_t(PPC_IMAGE_BASE + PPC_IMAGE_SIZE);
     const uint32_t tableEnd = uint32_t(tableBase + uint64_t(PPC_CODE_SIZE) * 2);
-    LOGI("guest base %p: one 4 GB block of the heap, %zu MB free after it; the bank's second window is folded (%d)",
-         g_base, HeapFree() >> 20, mw2_ppc_aperture_folded);
+    LOGI("guest base %p: one block of %zu MB of the heap, %zu MB free after it; the bank's second window is folded (%d)",
+         g_base, size >> 20, HeapFree() >> 20, mw2_ppc_aperture_folded);
     LOGI("  image      %08X..%08X  (%.1f MB)", image, tableBase, PPC_IMAGE_SIZE / 1048576.0);
     LOGI("  func table %08X..%08X  (%.1f MB)", tableBase, tableEnd, (tableEnd - tableBase) / 1048576.0);
     LOGI("  heap       %08X..%08X  (%u MB)", kHeapBase, kHeapEnd, (kHeapEnd - kHeapBase) >> 20);

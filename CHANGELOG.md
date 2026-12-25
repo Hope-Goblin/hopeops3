@@ -1,5 +1,12 @@
 # Changes
 
+## 0.5.5
+
+- Split screen on the console: another player's graphics and sound registers lay in the first player's memory. Each
+  console has a place of its own for them now.
+- Until a split-screen match has run for a minute, `where1.txt` and `where2.txt` beside the log keep where the threads
+  were, for a program that ends without a word (`MW2_RECORDER=0` leaves it out).
+
 ## 0.5.4
 
 - 0.5.3 stopped at start in split screen on the console. Another player's identity is now worked out without the

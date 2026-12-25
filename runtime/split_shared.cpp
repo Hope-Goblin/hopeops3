@@ -76,17 +76,34 @@ extern "C"
     void* aw_split_cache() { std::lock_guard g(g_deviceLock); return g_cache; }
     void aw_split_give_memory(uint8_t* base) { std::lock_guard g(g_deviceLock); g_memory = base; }
 
-    // Where a whole 4 GB block is a console's address space (the Switch 2) the title uses
-    // 0x82000000 to 0xC0000000 of it, a gigabyte. The others' lie in the rest: the second's
-    // a gigabyte up, the third's and the fourth's two and one down.
+    // Where one block holds every console's address space (the Switch 2). Of its 4 GB a console
+    // uses 82000000 to C0000000, and three places more: the graphics and sound chips' registers
+    // (7FC80000 to 80000000, written every frame), and the first pages, which the title reads
+    // through null pointers. The next console begins a gigabyte and 8 MB up: its registers come
+    // after the last one's memory, and its first pages where the title has nothing (the third's
+    // and the fourth's in the 32 MB below another's image). A gigabyte alone, once, put the
+    // second's registers into the first's physical memory.
+    constexpr size_t kSplitStep = (size_t(1) << 30) + (size_t(8) << 20);
+    constexpr size_t kSplitEnd = 0xC0000000u;
+    size_t aw_split_memory_size()
+    {
+        const size_t all = kSplitEnd + size_t(aw_split_players() - 1) * kSplitStep;
+        return all < (size_t(1) << 32) ? size_t(1) << 32 : all;
+    }
     uint8_t* aw_split_memory(int index)
     {
         std::lock_guard g(g_deviceLock);
-        if (!g_memory) return nullptr;
-        constexpr int64_t kGigabyte = 1ll << 30;
-        static constexpr int64_t kAt[kMost] = { 0, kGigabyte, -2 * kGigabyte, -kGigabyte };
-        return g_memory + kAt[index];
+        return g_memory ? g_memory + size_t(index) * kSplitStep : nullptr;
     }
+
+    static std::atomic<int> g_threadCount{ 0 };
+    static std::atomic<unsigned> g_threadRefused{ 0 };
+    int aw_split_threads(int more, unsigned refused)
+    {
+        if (refused) g_threadRefused.store(refused);
+        return g_threadCount.fetch_add(more) + more;
+    }
+    unsigned aw_split_threads_refused() { return g_threadRefused.load(); }
 
     void* aw_split_instance() { std::lock_guard g(g_deviceLock); return g_device.instance; }
     void* aw_split_device() { std::lock_guard g(g_deviceLock); return g_device.device; }

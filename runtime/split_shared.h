@@ -17,7 +17,11 @@ extern "C"
     void aw_split_give_cache(void* cache);         // its pipeline cache: what one console compiled the others have
     void* aw_split_cache();
     void aw_split_give_memory(uint8_t* base);      // the first console's 4 GB of address space
-    uint8_t* aw_split_memory(int index);           // console `index`'s, in the parts of it the first one leaves empty
+    uint8_t* aw_split_memory(int index);
+    // The threads the whole program has, `more` of them new, and what the system last said on refusing one.
+    int aw_split_threads(int more, unsigned refused);
+    unsigned aw_split_threads_refused();
+    size_t aw_split_memory_size();   // the whole block's           // console `index`'s, in the parts of it the first one leaves empty
     void* aw_split_instance();
     void* aw_split_device();
     std::mutex* aw_split_queue_mutex();
