@@ -9,11 +9,11 @@ team up in Zombies with up to four players in local split screen.
 
 1. Back up your saves before updating. Extract the ZIP to the root of your **exFAT** SD card, merging the `switch` folders if prompted. Allow about **20 GB** free during installation.
 2. Put your own **Xbox 360** disc image (USA or Europe) and the entire `4156091D` folder side by side in `/bo3-game/`. Include **Title Update 8** and **Compatibility Packs 1 and 2**. You can add any map packs you own.
-3. Hold **R** while starting an installed game to open the Homebrew Menu. Choose **Black Ops III** and press **X** to install. When you see **READY TO PLAY**, you can remove the ISO from the card.
+3. Hold **R** while starting an installed game to open the Homebrew Menu. Choose **Black Ops III** and press **X** to install. Once the disc is copied, the launcher asks whether to delete the ISO from the card (0.6.0 does not ask yet: delete it yourself).
 
 ![The launcher](docs/images/launcher.png)
 
-**Jump to:** [Which version of the game?](#which-version-of-the-game) · [Optional source build](#tutorial) ·
+**Jump to:** [Which version of the game?](#which-version-of-the-game) · [Unpack the disc yourself](#unpack-the-disc-yourself) · [Optional source build](#tutorial) ·
 [Split screen](#split-screen) · [Something went wrong](#something-went-wrong) · [Questions](#questions) ·
 [For developers](#for-developers)
 
@@ -66,6 +66,37 @@ Content\0000000000000000\4156091D\
 
 In PowerShell: `Get-FileHash default.xex`. Title ID `4156091D`, media ID `33B8D0AD`. The optional source build also checks these files.
 </details>
+
+## Unpack the disc yourself
+
+You do not have to: the launcher unpacks the `.iso` on the console. Doing it on your computer instead means that the
+image never goes on the SD card. The disc's files are about 4 GB, the image about 8.7 GB, and installing them only moves
+them, which is quick.
+
+7-Zip and Windows' own **Mount** do not show the game's files, because an Xbox 360 disc has a file system of its own.
+This project has a small script that reads it. It only needs [Python 3](https://www.python.org/downloads/).
+
+1. Press the green **Code** button at the top of this page, then **Download ZIP**, and unpack it.
+2. Open the unpacked folder, click its address bar, type `cmd` and press Enter.
+3. Type this with your own paths. The second one is a new folder for the files:
+
+   ```bat
+   py tools\xdvdfs.py "C:\bo3\disc.iso" "C:\bo3\disc"
+   ```
+
+   On Linux: `python3 tools/xdvdfs.py disc.iso disc`. If it stops, run the same line again: it keeps the files that are whole.
+4. Check that `default.xex` and `default_zm.xex` are directly in the new folder.
+5. Copy that folder into `bo3-game` on the SD card, beside your `4156091D` folder:
+
+   ```
+   SD card
+   └── bo3-game\
+       ├── disc\                    default.xex, default_zm.xex, many .ff and .xpak
+       └── 4156091D\                your update and packs
+   ```
+6. Start the launcher and press **X**.
+
+Do not unpack the title update or the packs. The game reads them as they are.
 
 ## Tutorial
 
@@ -143,8 +174,8 @@ SD card
 1. On the Switch 2, **hold R while you start any game**. The Homebrew Menu opens. Holding R is important: without it there
    is not enough memory.
 2. Choose **Black Ops III**.
-3. Press **X** to install what is in `bo3-game`. That takes some minutes, and only happens once. You can delete the disc
-   image from the card afterwards.
+3. Press **X** to install what is in `bo3-game`. That takes some minutes, and only happens once. The launcher then asks
+   whether to delete the disc image from the card. **Keep it** is chosen until you move to **Delete it**.
 4. The bar at the bottom should say **READY TO PLAY**. If not, it shows what is missing.
 5. Choose **Multiplayer** or **Zombies**. Have fun!
 

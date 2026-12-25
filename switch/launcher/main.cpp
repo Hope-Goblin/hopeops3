@@ -390,6 +390,7 @@ namespace
             else if (screen == Screen::Settings) StepSettings(down);
             else if (screen == Screen::Tools) StepTools(down);
             else if (screen == Screen::Report || screen == Screen::About) StepPage(down);
+            else if (screen == Screen::Spent) StepSpent(down);
             else StepHome(down);
             if (leaving) return true;
             if (screen != before || continuing != carried)
@@ -414,7 +415,7 @@ namespace
         }
 
     private:
-        enum class Screen { Home, Settings, Tools, Report, About };
+        enum class Screen { Home, Settings, Tools, Report, About, Spent };
         enum class Action { Multiplayer, Zombies, Settings, Tools, Quit, Install, Update, Report, About, Back };
         struct Entry
         {
@@ -437,6 +438,9 @@ namespace
         Env env;
         content::Found found;
         content::Pasted pasted;
+        std::vector<std::string> spent;    // disc images just installed whole, which can go
+        uint64_t spentBytes = 0;
+        bool deleteSpent = false;          // the choice lit on that page; keeping them is the first
         report::Console console;
         std::string nickname;
         const char* deed = "";
@@ -719,8 +723,8 @@ namespace
             std::vector<Entry> all = {
                 { Action::Install, "Install your game", pasted.Any() ? "Found" : "Nothing found",
                   (pasted.Any() ? "Found: " + pasted.Words() + ". " : std::string()) + "Paste your disc image (.iso), title update 8 and the packs into " +
-                      kPasteWritten + " on the SD card, then press A here. The image is copied out, which takes some minutes, and can be deleted "
-                      "afterwards. The update and the packs are moved. A file as large as the image needs an exFAT card." },
+                      kPasteWritten + " on the SD card, then press A here. The image is copied out, which takes some minutes, and you are asked "
+                      "afterwards whether to delete it. The update and the packs are moved. A file as large as the image needs an exFAT card." },
                 { Action::Update, "Check for updates", newer.version.empty() ? "" : "Get " + newer.version,
                   newer.version.empty()
                       ? "Asks the project's page on GitHub for a newer launcher. Nothing is asked until you press A, and nothing is replaced "
@@ -854,7 +858,9 @@ namespace
             ShowProgress("Looking at what is there", 0, 0, "");
             mkdir(Folder(), 0777);
             if (const std::string error = content::Move(pasted, GameFolder(), DlcFolder()); !error.empty()) { over(kBad, error + "."); return; }
-            std::string done, gone;
+            std::string done;
+            spent.clear();
+            spentBytes = 0;
             bool any = !pasted.packages.empty() || !pasted.unpacked.empty();
             for (const std::string& path : pasted.images)
             {
@@ -891,10 +897,37 @@ namespace
                     return;
                 }
                 any = true;
-                gone += (gone.empty() ? "" : " and ") + name;
+                struct stat st{};
+                if (stat(path.c_str(), &st) == 0) spentBytes += uint64_t(st.st_size);
+                spent.push_back(path);
             }
-            over(any ? kGood : kWarn, (any ? "Installed." : "") + std::string(gone.empty() ? "" : " You can delete " + gone + " from the SD card now.") +
-                                          (done.empty() ? "" : (any ? " " : "") + done));
+            // Every file of these images is in the game's folder: ask whether they may go.
+            if (!spent.empty())
+            {
+                deleteSpent = false;
+                Go(Screen::Spent);
+            }
+            over(any ? kGood : kWarn, (any ? "Installed." : "") + std::string(any && !done.empty() ? " " : "") + done);
+        }
+
+        // The disc images that were just installed: kept, or deleted from the SD card.
+        void StepSpent(u64 down)
+        {
+            if (down & HidNpadButton_AnyUp) deleteSpent = false;
+            if (down & HidNpadButton_AnyDown) deleteSpent = true;
+            const bool keep = (down & (HidNpadButton_B | HidNpadButton_Plus)) || ((down & HidNpadButton_A) && !deleteSpent);
+            if (!keep && !(down & HidNpadButton_A)) return;
+            std::string failed;
+            if (!keep)
+                for (const std::string& path : spent)
+                    if (std::remove(path.c_str()) != 0) failed += (failed.empty() ? "" : " and ") + path.substr(path.rfind('/') + 1);
+            const bool one = spent.size() == 1;
+            spent.clear();
+            pasted = Pasted();
+            Go(Screen::Home);
+            if (keep) Say(kGood, std::string("Installed. The disc image") + (one ? "" : "s") + " stayed on the SD card. Install again to be asked again.");
+            else if (failed.empty()) Say(kGood, std::string("Installed, and the disc image") + (one ? " was" : "s were") + " deleted.");
+            else Say(kBad, failed + " could not be deleted. The game is installed; delete it on a computer.");
         }
 
         void StepSettings(u64 down)
@@ -932,6 +965,7 @@ namespace
             else if (screen == Screen::Tools) DrawTools();
             else if (screen == Screen::Report) DrawReport();
             else if (screen == Screen::About) DrawAbout();
+            else if (screen == Screen::Spent) DrawSpent();
             else DrawHome();
             if (turn >= 1 || leftBehind.pixels.empty()) return;
             // The screen before, fading out over this one.
@@ -1256,6 +1290,30 @@ namespace
                          { code ? std::string("Send it to ") + kProjectUrl : "This is an unofficial build: please do not send its faults to the "
                                                                               "original project.", kDim } });
             DrawFooter({ { "B", "Back" } });
+        }
+
+        void DrawSpent()
+        {
+            const bool one = spent.size() == 1;
+            DrawHeader("DISC INSTALLED", one ? "The disc image is no longer needed." : "The disc images are no longer needed.");
+            Paragraphs(kLeft, 190, 1500,
+                       { { std::string("Every file of the game was copied out of ") + (one ? "the disc image" : "these disc images") +
+                               ". Do you want to delete " + (one ? "it" : "them") + " from the SD card?", kText } });
+            float y = 330;
+            for (size_t i = 0; i < spent.size() && i < 4; i++, y += 42)
+                draw.Text(Font::Strong, 28, kLeft, y, Canvas::Fit(Font::Strong, 28, kRight - kLeft, spent[i].substr(spent[i].rfind('/') + 1)), kWhite);
+            char size[48];
+            std::snprintf(size, sizeof size, "%.1f GB", double(spentBytes) / 1e9);
+            const std::string choices[] = { one ? "Keep it" : "Keep them", std::string(one ? "Delete it" : "Delete them") + ", and free " + size };
+            y = 540;
+            for (int i = 0; i < 2; i++, y += 84)
+            {
+                const bool here = deleteSpent == (i == 1);
+                if (here) Marker(kLeft, y, 900, 74);
+                draw.Text(here ? Font::Strong : Font::Body, 30, kLeft + 30, y + 17, choices[i], here ? kWhite : kText);
+            }
+            draw.Text(Font::Body, 24, kLeft, y + 12, "Deleting cannot be undone. To install again later you would copy the image to the card again.", kDim);
+            DrawFooter({ { "A", "Choose" }, { "dpad", "Move" }, { "B", "Keep" } });
         }
 
         void DrawAbout()
