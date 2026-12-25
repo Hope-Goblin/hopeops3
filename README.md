@@ -44,6 +44,17 @@ Content\0000000000000000\4156091D\
     00000002\   the Compatibility Packs and map packs
 ```
 
+### In which form?
+
+| You have | Accepted | What to do with it |
+| --- | --- | --- |
+| **A disc image** (`.iso`) | **Yes** | Give it to `build.bat`. The launcher on the console can also install it, see [a clean SD card](#a-clean-sd-card-later) |
+| **The disc's files in a folder** (`default.xex`, `default_zm.xex`, many `.ff` and `.xpak`) | **Yes** | Give the folder to `build.bat`. On the card it is `bo3-nx2\game` |
+| The disc as a `.7z`, `.zip` or `.rar` | After unpacking | Unpack it first. What comes out is one of the two above |
+| **The update and the packs**, as the Xbox 360 keeps them (long names without an ending) | **Yes, as they are** | Keep them in the `4156091D` folder. On the card they go into `bo3-nx2\dlc`, with or without their folders |
+| The update or packs as `.zip` | After unpacking | Unpack the `.zip`, but not the file inside it |
+| A game installed on, or downloaded to, an Xbox 360 (a folder with `.data` files) | No | Only the disc works |
+
 <details>
 <summary>Check your disc's files exactly (SHA-256)</summary>
 
@@ -156,7 +167,7 @@ Zombies for 2 to 4 players on one console, which the Xbox 360 version never had.
 
 Do not choose **Multiplayer** in the game's menu here: that is the other game mode, which has no split screen.
 
-It is new: it works in the test version on a PC, and nobody has measured its speed on a Switch 2 yet. Try 2 players first.
+It is new. In a first test on a Switch 2, two players ran at about 60 fps. Three and four have not been measured.
 
 ## Something went wrong
 
@@ -182,7 +193,8 @@ Please do not take this port's problems to the original projects: they do not ma
 **Can I just download the finished game?** No. [Releases](../../releases) has only the launcher. The finished programs contain the game's code, which is not ours to give.
 That is why you build them from your own copy.
 
-**How do I update?** A launcher built with a project page (`PROJECT_URL`) has **Help and tools > Check for updates**. It
+**How do I update?** A launcher built with a project page (type `set PROJECT_URL=https://github.com/Hope-Goblin/hopeops3`
+before `build.bat`) has **Help and tools > Check for updates**. It
 asks GitHub only when you press A, and can replace the launcher by itself. The game programs are different, because they are made on your PC: download the new
 version of this project and run the build again. That takes much less time than the first one if little has changed. Your settings and progress stay.
 
