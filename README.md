@@ -131,6 +131,20 @@ The picture can stop for a moment the first time something new appears. That get
 
 > **Never start homebrew made for the first Switch on a Switch 2.** It can lock the console until you force a restart.
 
+### A clean SD card later
+
+You build only once. Keep a copy of the whole `out\sd` folder on another drive: to install again, on this card or a new
+one, copy what is inside it to the root of the card. The PC does not have to build anything.
+
+If you kept only the programs, the console can get the rest from your own files:
+
+1. Copy `switch\bo3-nx2` and `bo3-nx2\bin` (and `bo3-nx2\cache\more.bin`, if you have it) to the card.
+2. Put your disc image, unpacked from any `.zip` or `.7z`, into the card's `bo3-nx2` folder. The card has to be exFAT.
+3. Put the whole `4156091D` folder, with update 8 and both packs, into `bo3-nx2\dlc`. The launcher looks in its folders too.
+4. In the launcher: **Help and tools > Install from a disc image**. Afterwards you can delete the image.
+
+Your progress is in `bo3-nx2\saves` and your settings in `bo3-nx2\.env`. Copy both before you wipe a card.
+
 ## Split screen
 
 Zombies for 2 to 4 players on one console, which the Xbox 360 version never had.
