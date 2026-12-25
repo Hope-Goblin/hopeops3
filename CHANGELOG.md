@@ -1,5 +1,10 @@
 # Changes
 
+## 0.5.4
+
+- 0.5.3 stopped at start in split screen on the console. Another player's identity is now worked out without the
+  system's random numbers and without rewriting his profile.
+
 ## 0.5.3
 
 - Split screen: the other players join on the console too. The Switch's random numbers were the same in every run, so

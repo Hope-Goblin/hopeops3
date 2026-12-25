@@ -162,19 +162,6 @@ namespace
             LOGI("signin: the profiles were another machine's; %zu have new numbers here", book.profiles.size());
         }
         book.machine = machine;
-        // Every Switch's first profile had this number once (random_seed.h), and so had every
-        // player's in split screen: another player's here is not the first console's.
-        constexpr uint64_t kEveryones = 0xBB5C22AE9EF6ull;
-        if (split::Index() && book.first == kEveryones)
-            for (Profile& profile : book.profiles)
-                if (profile.id == kEveryones)
-                {
-                    profile.id = book.first = NewId(book);
-                    kernel::MovePlayerData(kEveryones, profile.id);
-                    changed = true;
-                    LOGI("signin: %s has a number of his own now, %012llx", profile.name.c_str(), (unsigned long long)profile.id);
-                    break;
-                }
         auto first = std::find_if(book.profiles.begin(), book.profiles.end(), [&](const Profile& p) { return p.id == book.first; });
         if (first == book.profiles.end())
         {
@@ -195,6 +182,12 @@ namespace
         }
         if (changed) Write(book);
         g_first = { true, first->id, first->name };
+        // Every Switch's first profile had this number once (random_seed.h), and so had every
+        // player's in split screen. Another player's here goes by one of his own, the same in
+        // every run; the file stays as it is.
+        constexpr uint64_t kEveryones = 0xBB5C22AE9EF6ull;
+        if (split::Index() && g_first.id == kEveryones)
+            g_first.id = (kEveryones ^ (uint64_t(split::Index()) * 0x9E3779B97F4Aull)) & 0xFFFFFFFFFFFFull;
         return g_first;
     }
 

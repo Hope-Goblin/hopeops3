@@ -5,21 +5,17 @@
 #include <atomic>
 #include <chrono>
 #include <random>
-#ifdef __SWITCH__
-#include <switch.h>
-#endif
 
 uint32_t RandomSeed()
 {
     static std::atomic<uint64_t> asked{ 0 };
     uint64_t seed = 0;
-#ifdef __SWITCH__
-    seed = randomGet64();
-#else
+#ifndef __SWITCH__
     // MW2_SAME_RANDOM: as if the system had no random numbers, to test what is left.
     if (!env::Text("MW2_SAME_RANDOM")) seed = (uint64_t(std::random_device{}()) << 32) | std::random_device{}();
 #endif
-    // The clocks, which of the consoles in the program this is, and how often it asked: enough
+    // The Switch has only these (libnx's randomGet asks the kernel, which is not worth the risk
+    // under kaiHEN). The clocks, which of the consoles in the program this is, and how often it asked: enough
     // to tell any two apart should the system's numbers repeat.
     seed ^= uint64_t(std::chrono::steady_clock::now().time_since_epoch().count()) * 0x9E3779B97F4A7C15ull;
     seed ^= uint64_t(std::chrono::system_clock::now().time_since_epoch().count()) * 0xC2B2AE3D27D4EB4Full;

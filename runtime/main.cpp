@@ -353,6 +353,7 @@ int mw2::Run(int argc, char** argv)
     crash::Step("online", "starting the network service");
     online::Get();
 
+    crash::Step("online-ready", "the network service is up");
     crash::Step("guest-memory", "reserving the console's 4 GiB of address space and its 512 MB bank");
     if (!guest::Initialise()) return 1;
     if (!LoadImage(launch.image)) return 1;
