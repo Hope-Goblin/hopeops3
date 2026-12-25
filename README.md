@@ -1,17 +1,19 @@
 # hopeops3
 
-**Welcome! This turns your own Xbox 360 copy of Call of Duty: Black Ops III into a native game for a Nintendo Switch 2
-that runs homebrew.** Multiplayer with bots, Zombies, and Zombies in split screen.
+**Call of Duty: Black Ops III** for Nintendo Switch 2 with kaiHEN. Play multiplayer with bots or
+team up in Zombies with up to four players in local split screen.
+
+> [!TIP]
+> **[Download the latest release](https://github.com/Hope-Goblin/hopeops3/releases/latest)** and follow the installation instructions on that page.
+> Under **Assets**, choose the file ending in **`-SD.zip`**. **No compilation required.** The standalone `bo3-nx2.nro` only updates the launcher.
+
+1. Back up your saves before updating. Extract the ZIP to the root of your **exFAT** SD card, merging the `switch` folders if prompted. Allow about **20 GB** free during installation.
+2. Put your own **Xbox 360** disc image (USA or Europe) and the entire `4156091D` folder side by side in `/bo3-game/`. Include **Title Update 8** and **Compatibility Packs 1 and 2**. You can add any map packs you own.
+3. Hold **R** while starting an installed game to open the Homebrew Menu. Choose **Black Ops III** and press **X** to install. When you see **READY TO PLAY**, you can remove the ISO from the card.
 
 ![The launcher](docs/images/launcher.png)
 
-You do not need to know how to program. You need the right files, a Windows PC and some patience: the PC does the long
-part by itself.
-
-> **No game files here.** This repository has no part of the game in it. You bring your own copy and make the game
-> programs on your own PC. They contain the game's code, so please keep them to yourself.
-
-**Jump to:** [Which version of the game?](#which-version-of-the-game) · [Tutorial](#tutorial) ·
+**Jump to:** [Which version of the game?](#which-version-of-the-game) · [Optional source build](#tutorial) ·
 [Split screen](#split-screen) · [Something went wrong](#something-went-wrong) · [Questions](#questions) ·
 [For developers](#for-developers)
 
@@ -33,8 +35,7 @@ The long names and sizes are from one USA/Europe console. If your packs have oth
 360's storage settings; the launcher also shows which packs it found.
 
 **Careful with the title update.** Every update for this disc has the same file name, `tu00000005_00000000`, whichever
-one it is. The "5" does not mean update 5. Check the size. The build also looks inside, and tells you which one you have
-if it is the wrong one.
+one it is. The "5" does not mean update 5. Check the size against the table above.
 
 You find the update and the packs on the drive of the Xbox 360 you play the game on:
 
@@ -48,8 +49,8 @@ Content\0000000000000000\4156091D\
 
 | You have | Accepted | What to do with it |
 | --- | --- | --- |
-| **A disc image** (`.iso`) | **Yes** | Give it to `build.bat`, and paste it into `bo3-game` on the SD card |
-| **The disc's files in a folder** (`default.xex`, `default_zm.xex`, many `.ff` and `.xpak`) | **Yes** | Give the folder to `build.bat`, and paste it into `bo3-game` on the SD card |
+| **A disc image** (`.iso`) | **Yes** | Copy it directly into `/bo3-game/` on the SD card |
+| **The disc's files in a folder** (`default.xex`, `default_zm.xex`, many `.ff` and `.xpak`) | **Yes** | Copy the folder into `/bo3-game/` on the SD card |
 | The disc as a `.7z`, `.zip` or `.rar` | After unpacking | Unpack it first. What comes out is one of the two above |
 | **The update and the packs**, as the Xbox 360 keeps them (long names without an ending) | **Yes, as they are** | Keep them in the `4156091D` folder, and paste that into `bo3-game` on the SD card |
 | The update or packs as `.zip` | After unpacking | Unpack the `.zip`, but not the file inside it |
@@ -63,10 +64,15 @@ Content\0000000000000000\4156091D\
 | `default.xex` | `e64ed5fa25ca8c97d3970efc9b0d17bc32253cc43dbf9f5f96637aada064d8bb` |
 | `default_zm.xex` | `d0eb63c97f69cf14ecaf5171429fa4afcce6f0fd5ca3d774c7a0af343f33fe4e` |
 
-In PowerShell: `Get-FileHash default.xex`. Title ID `4156091D`, media ID `33B8D0AD`. The build checks this for you.
+In PowerShell: `Get-FileHash default.xex`. Title ID `4156091D`, media ID `33B8D0AD`. The optional source build also checks these files.
 </details>
 
 ## Tutorial
+
+Follow the three steps at the top of this page for the [SD release](https://github.com/Hope-Goblin/hopeops3/releases/latest). The build guide below is optional.
+
+<details>
+<summary>Optional build from source on Windows or Linux</summary>
 
 ### Before you start
 
@@ -146,15 +152,17 @@ The picture can stop for a moment the first time something new appears. That get
 
 > **Never start homebrew made for the first Switch on a Switch 2.** It can lock the console until you force a restart.
 
+</details>
+
 ### A clean SD card later
 
-You build only once. Keep a copy of the whole `out\sd` folder on another drive, and do steps 5 and 6 again. The PC does
-not have to build anything.
+Extract the SD ZIP again and repeat the installation steps at the top of this page. If you built from source,
+use your saved `out\sd` folder instead of the ZIP.
 
 Your progress is in `switch\bo3-nx2\saves` and your settings in `switch\bo3-nx2\.env`. Copy both before you wipe a card.
 
-**From a version before 0.6.0?** If your game is in a folder `bo3-nx2` at the root of the card, it still works there:
-replace the launcher and leave the rest.
+**Upgrading from before 0.6.0?** If your game is in `/bo3-nx2/` at the root of the card, it still works there.
+Back up `saves/` and `.env` in that folder. To update only the launcher, copy `bo3-nx2.nro` to `/switch/`.
 
 ## Split screen
 
@@ -170,6 +178,8 @@ Do not choose **Multiplayer** in the game's menu here: that is the other game mo
 It is new. In a first test on a Switch 2, two players ran at about 60 fps. Three and four have not been measured.
 
 ## Something went wrong
+
+The Docker and build messages apply only to the [optional source build](#tutorial).
 
 | What you see | What to do |
 | --- | --- |
@@ -190,13 +200,12 @@ Please do not take this port's problems to the original projects: they do not ma
 
 ## Questions
 
-**Can I just download the finished game?** No. [Releases](../../releases) has only the launcher. The finished programs contain the game's code, which is not ours to give.
-That is why you build them from your own copy.
+**Do I need to compile anything?** No. The [latest SD ZIP](https://github.com/Hope-Goblin/hopeops3/releases/latest)
+includes the launcher and game programs. You still need your [Xbox 360 disc, update and packs](#which-version-of-the-game).
 
-**How do I update?** A launcher built with a project page (type `set PROJECT_URL=https://github.com/Hope-Goblin/hopeops3`
-before `build.bat`) has **Help and tools > Check for updates**. It
-asks GitHub only when you press A, and can replace the launcher by itself. The game programs are different, because they are made on your PC: download the new
-version of this project and run the build again. That takes much less time than the first one if little has changed. Your settings and progress stay.
+**How do I update?** Back up your saves and settings, then extract the latest SD ZIP to the root of the card.
+Merge the folders and replace the older program files. For a launcher-only update, copy `bo3-nx2.nro` to `/switch/`
+or choose **Help and tools > Check for updates** if your launcher offers it.
 
 **Does it have the campaign?** No. The Xbox 360 version never had one.
 
@@ -214,6 +223,9 @@ original project.
 
 <details>
 <summary>How it works, and what is where</summary>
+
+To enable launcher updates in a local build, run `set PROJECT_URL=https://github.com/Hope-Goblin/hopeops3`
+before `build.bat` in the same Command Prompt.
 
 [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) translates the game's PowerPC code into C++. The runtime here
 stands in for the console: its system, its sound, and its graphics chip, whose commands and shaders become Vulkan.
