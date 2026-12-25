@@ -22,24 +22,23 @@ namespace vk::renderer::detail
 {
     namespace
     {
-        constexpr VkFormat kShadeFormat = VK_FORMAT_R16G16_SFLOAT;
+        constexpr VkFormat kDepthFormat = VK_FORMAT_R32_SFLOAT, kShadeFormat = VK_FORMAT_R32_UINT;
         // A set is written again only once the frame that used it is done.
-        constexpr uint32_t kSets = 24;
+        constexpr uint32_t kSets = 36;
 
         struct Ambient
         {
             VkDescriptorSetLayout setLayout = VK_NULL_HANDLE;
             VkPipelineLayout layout = VK_NULL_HANDLE;
-            VkPipeline shade = VK_NULL_HANDLE, apply = VK_NULL_HANDLE;
+            VkPipeline halve = VK_NULL_HANDLE, shade = VK_NULL_HANDLE, apply = VK_NULL_HANDLE;
             VkFormat applyFormat = VK_FORMAT_UNDEFINED;
             VkSampleCountFlagBits applySamples = VK_SAMPLE_COUNT_1_BIT;
             VkSampler sampler = VK_NULL_HANDLE;
             VkDescriptorPool pool = VK_NULL_HANDLE;
             VkDescriptorSet sets[kSets]{};
             uint32_t next = 0;
-            VkImage image = VK_NULL_HANDLE;
-            VkDeviceMemory memory = VK_NULL_HANDLE;
-            VkImageView view = VK_NULL_HANDLE;
+            struct Picture { VkImage image = VK_NULL_HANDLE; VkDeviceMemory memory = VK_NULL_HANDLE; VkImageView view = VK_NULL_HANDLE; };
+            Picture depth, light;       // half the scene's size
             uint32_t width = 0, height = 0;
             uint64_t frame = UINT64_MAX;
             bool failed = false;
@@ -139,7 +138,7 @@ namespace vk::renderer::detail
             VkPipelineMultisampleStateCreateInfo multisample{ VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO };
             multisample.rasterizationSamples = samples;
             VkPipelineColorBlendAttachmentState attachment{};
-            attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | (format == kShadeFormat ? 0 : VK_COLOR_COMPONENT_B_BIT);
+            attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | (format == kShadeFormat || format == kDepthFormat ? 0 : VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT);
             attachment.blendEnable = multiply;
             attachment.srcColorBlendFactor = VK_BLEND_FACTOR_DST_COLOR;
             attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ZERO;
@@ -178,48 +177,54 @@ namespace vk::renderer::detail
 
         void DropShade()
         {
-            if (a.view) vkDestroyImageView(g.device, a.view, nullptr);
-            if (a.image) vkDestroyImage(g.device, a.image, nullptr);
-            if (a.memory) vkFreeMemory(g.device, a.memory, nullptr);
-            a.view = VK_NULL_HANDLE;
-            a.image = VK_NULL_HANDLE;
-            a.memory = VK_NULL_HANDLE;
+            for (Ambient::Picture* p : { &a.depth, &a.light })
+            {
+                if (p->view) vkDestroyImageView(g.device, p->view, nullptr);
+                if (p->image) vkDestroyImage(g.device, p->image, nullptr);
+                if (p->memory) vkFreeMemory(g.device, p->memory, nullptr);
+                *p = {};
+            }
             a.width = a.height = 0;
         }
 
-        bool MakeShade(uint32_t width, uint32_t height)
+        bool MakePicture(Ambient::Picture& p, VkFormat format, uint32_t width, uint32_t height)
         {
-            if (a.image && a.width == width && a.height == height) return true;
-            if (a.image) RetireBeforeDestroy();
-            DropShade();
             VkImageCreateInfo info{ VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
             info.imageType = VK_IMAGE_TYPE_2D;
-            info.format = kShadeFormat;
+            info.format = format;
             info.extent = { width, height, 1 };
             info.mipLevels = info.arrayLayers = 1;
             info.samples = VK_SAMPLE_COUNT_1_BIT;
             info.tiling = VK_IMAGE_TILING_OPTIMAL;
             info.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
             info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-            if (vkCreateImage(g.device, &info, nullptr, &a.image) != VK_SUCCESS) return false;
+            if (vkCreateImage(g.device, &info, nullptr, &p.image) != VK_SUCCESS) return false;
             VkMemoryRequirements needs{};
-            vkGetImageMemoryRequirements(g.device, a.image, &needs);
+            vkGetImageMemoryRequirements(g.device, p.image, &needs);
             VkMemoryDedicatedAllocateInfo alone{ VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO };
-            alone.image = a.image;
+            alone.image = p.image;
             VkMemoryAllocateInfo allocate{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
             if (g.compress) allocate.pNext = &alone;
             allocate.allocationSize = needs.size;
             allocate.memoryTypeIndex = FindMemory(needs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
             if (allocate.memoryTypeIndex == UINT32_MAX ||
-                vkAllocateMemory(g.device, &allocate, nullptr, &a.memory) != VK_SUCCESS ||
-                vkBindImageMemory(g.device, a.image, a.memory, 0) != VK_SUCCESS)
+                vkAllocateMemory(g.device, &allocate, nullptr, &p.memory) != VK_SUCCESS ||
+                vkBindImageMemory(g.device, p.image, p.memory, 0) != VK_SUCCESS)
                 return false;
             VkImageViewCreateInfo view{ VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
-            view.image = a.image;
+            view.image = p.image;
             view.viewType = VK_IMAGE_VIEW_TYPE_2D;
-            view.format = kShadeFormat;
+            view.format = format;
             view.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
-            if (vkCreateImageView(g.device, &view, nullptr, &a.view) != VK_SUCCESS) return false;
+            return vkCreateImageView(g.device, &view, nullptr, &p.view) == VK_SUCCESS;
+        }
+
+        bool MakeShade(uint32_t width, uint32_t height)
+        {
+            if (a.light.view && a.width == width && a.height == height) return true;
+            if (a.light.image) RetireBeforeDestroy();
+            DropShade();
+            if (!MakePicture(a.depth, kDepthFormat, width, height) || !MakePicture(a.light, kShadeFormat, width, height)) return false;
             a.width = width;
             a.height = height;
             return true;
@@ -271,6 +276,7 @@ namespace vk::renderer::detail
     void DestroyAmbient()
     {
         DropShade();
+        if (a.halve) vkDestroyPipeline(g.device, a.halve, nullptr);
         if (a.shade) vkDestroyPipeline(g.device, a.shade, nullptr);
         if (a.apply) vkDestroyPipeline(g.device, a.apply, nullptr);
         if (a.pool) vkDestroyDescriptorPool(g.device, a.pool, nullptr);
@@ -306,6 +312,8 @@ namespace vk::renderer::detail
             a.apply = VK_NULL_HANDLE;
         }
         if ((!a.layout || !a.pool) && !MakeLayout()) a.failed = true;
+        if (!a.failed && !a.halve)
+            a.halve = MakePipeline(kAmbientDepthFragment, sizeof kAmbientDepthFragment, kDepthFormat, VK_SAMPLE_COUNT_1_BIT, false);
         if (!a.failed && !a.shade)
             a.shade = MakePipeline(kAmbientFragment, sizeof kAmbientFragment, kShadeFormat, VK_SAMPLE_COUNT_1_BIT, false);
         if (!a.failed && !a.apply)
@@ -316,32 +324,40 @@ namespace vk::renderer::detail
             a.applySamples = colour->samples;
             LOGI("renderer: shade where surfaces meet, over the %ux%u scene (MW2_AMBIENT)", scene.width, scene.height);
         }
-        if (a.failed || !a.shade || !a.apply || !MakeShade(half.width, half.height))
+        if (a.failed || !a.halve || !a.shade || !a.apply || !MakeShade(half.width, half.height))
         {
             a.failed = true;
             LOGW("renderer: no shade where surfaces meet: it cannot be made on this device");
             return;
         }
         const Look& look = TheLook();
-        const VkDescriptorSet first = a.sets[a.next % kSets], second = a.sets[(a.next + 1) % kSets];
-        a.next += 2;
+        const VkDescriptorSet zeroth = a.sets[a.next % kSets], first = a.sets[(a.next + 1) % kSets], second = a.sets[(a.next + 2) % kSets];
+        a.next += 3;
         const Push shade{ { 1.0f / float(scene.width), 1.0f / float(scene.height), look.tanX, look.tanY,
                             look.radius / look.near, look.dark, look.gone / look.near, look.hands } };
         const Push apply{ { 1.0f / float(half.width), 1.0f / float(half.height), look.hands, look.alone ? 1.0f : 0.0f } };
         const VkPipelineLayout pipelineLayout = static_cast<VkPipelineLayout>(vk::pipeline::Layout());
         const VkDescriptorSet textures = static_cast<VkDescriptorSet>(vk::textures::Set()), memory = g.slots[g.slot].memorySet;
         const uint32_t dynamicOffsets = DynamicOffsets();
-        Record([=, device = g.device, layout = a.layout, shadePipeline = a.shade, applyPipeline = a.apply, sampler = a.sampler,
-                depthView = copy.view, shadeImage = a.image, shadeView = a.view, into = colour->view](VkCommandBuffer command) {
-            Set(device, first, sampler, depthView, depthView);
-            Set(device, second, sampler, shadeView, depthView);
-            Barrier(command, shadeImage, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+        // One of the two small pictures drawn, and then read.
+        const auto draw = [device = g.device, layout = a.layout, sampler = a.sampler, half](VkCommandBuffer command, const Ambient::Picture& into,
+                              VkPipeline pipeline, VkDescriptorSet set, VkImageView from, const Push& push) {
+            Set(device, set, sampler, from, from);
+            Barrier(command, into.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
                     VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
                     VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
-            Triangle(command, shadeView, half, false, shadePipeline, layout, first, shade);
-            Barrier(command, shadeImage, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            Triangle(command, into.view, half, false, pipeline, layout, set, push);
+            Barrier(command, into.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                     VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
                     VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+        };
+        Record([=, pipeline = a.halve, from = copy.view, into = a.depth](VkCommandBuffer command) { draw(command, into, pipeline, zeroth, from, shade); });
+        PassTimesMark("shade where surfaces meet: the depth, halved %ux%u", half.width, half.height);
+        Record([=, pipeline = a.shade, from = a.depth.view, into = a.light](VkCommandBuffer command) { draw(command, into, pipeline, first, from, shade); });
+        PassTimesMark("shade where surfaces meet: the shade %ux%u", half.width, half.height);
+        Record([=, device = g.device, layout = a.layout, applyPipeline = a.apply, sampler = a.sampler,
+                depthView = copy.view, shadeView = a.light.view, into = colour->view](VkCommandBuffer command) {
+            Set(device, second, sampler, shadeView, depthView);
             // The scene's own draws first.
             VkMemoryBarrier drawn{ VK_STRUCTURE_TYPE_MEMORY_BARRIER };
             drawn.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
@@ -356,7 +372,7 @@ namespace vk::renderer::detail
                                     dynamicOffsets, nowhere);
         });
         g.bound = detail::State::Bound{};
-        PassTimesMark("shade where surfaces meet %ux%u", scene.width, scene.height);
+        PassTimesMark("shade where surfaces meet: laid on %ux%u", scene.width, scene.height);
     }
 }
 #endif

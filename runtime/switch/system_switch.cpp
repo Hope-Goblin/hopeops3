@@ -308,6 +308,16 @@ void horizon::ApplyDefaults()
     {
         setenv("MW2_SCALE", "1", 1);
         setenv("MW2_ARENA_MB", split::Players() > 2 ? "160" : "288", 0);
+        // Three and four are more than the chip draws sixty times a second: an even 30, the title's
+        // own way (gpu/d3d_hooks.cpp). MW2_SPLIT_FPS says otherwise. And what each keeps, and how many
+        // threads of the others compile at once as they start, is held to what the heap has.
+        if (split::Players() > 2)
+        {
+            const char* const fps = getenv("MW2_SPLIT_FPS");
+            setenv("MW2_FPS_LIMIT", fps && *fps ? fps : "30", 1);
+            setenv("MW2_TEXTURE_BUDGET_MB", "256", 0);
+            if (split::Index()) setenv("MW2_COMPILE_THREADS", "1", 0);
+        }
     }
     // The finished picture in one pass over the window's pixels, out of the
     // surface the title drew it into (gpu/vulkan/display_table.cpp): there

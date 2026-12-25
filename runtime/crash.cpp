@@ -2,6 +2,11 @@
 // are ordinary global symbols named sub_XXXXXXXX, so a host backtrace doubles
 // as the guest call stack.
 #include "split.h"
+#if defined(MW2_SWITCH2)
+extern "C" {
+#include <switch2/memory/heap.h>
+}
+#endif
 #include "crash.h"
 #include "kernel/kernel.h"
 #include "guest_memory.h"
@@ -35,7 +40,11 @@ namespace
 void crash::Step(const char* name, const char* what)
 {
     g_step.store(name, std::memory_order_relaxed);
+#if defined(MW2_SWITCH2)
+    LOGI("step: %s (%s); %llu MB of the heap free", name, what, (unsigned long long)(heapGetFreeSize() >> 20));
+#else
     LOGI("step: %s (%s)", name, what);
+#endif
 #if defined(MW2_SWITCH)
     // The log is written half a second at a time there, and a process the
     // system ends (kaiHEN does, at a call it does not allow) loses what is

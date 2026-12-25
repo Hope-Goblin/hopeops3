@@ -37,6 +37,7 @@ namespace kernel
     // development run).
     const uint8_t* Spa(uint32_t& size);
 
+    void     LimitHeap(uint32_t end);     // the title's own heap ends there; before anything is allocated
     uint32_t AllocateGuest(uint32_t size, uint32_t alignment = 16);
     uint32_t AllocatePhysical(uint32_t size, uint32_t alignment = 4096);
 #if defined(BO1_TITLE)

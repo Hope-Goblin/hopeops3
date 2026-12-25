@@ -55,6 +55,7 @@ OUTPUTS = [
         ("kDepthCopyFragment", "depth_copy.frag"),
     ]),
     ("ambient_shaders.inc", [
+        ("kAmbientDepthFragment", "ambient_depth.frag"),
         ("kAmbientFragment", "ambient.frag"),
         ("kAmbientApplyFragment", "ambient_apply.frag"),
     ]),

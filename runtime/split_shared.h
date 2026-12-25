@@ -21,6 +21,14 @@ extern "C"
     // The threads the whole program has, `more` of them new, and what the system last said on refusing one.
     int aw_split_threads(int more, unsigned refused);
     unsigned aw_split_threads_refused();
+    // The parts of the block no console uses, from 0 up; false past the last. None with two players.
+    bool aw_split_unused(int which, size_t* from, size_t* to);
+    // Where the title's own heap ends in a console: lower with more than two players.
+    uint32_t aw_split_heap_end();
+    // The program is ending: true for the first thread to say so, whichever console's. The others wait until it
+    // has written why (aw_split_ended), a few seconds at most.
+    bool aw_split_ending();
+    void aw_split_ended();
     size_t aw_split_memory_size();   // the whole block's           // console `index`'s, in the parts of it the first one leaves empty
     void* aw_split_instance();
     void* aw_split_device();

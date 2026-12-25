@@ -1,5 +1,12 @@
 # Changes
 
+## 0.5.8
+
+- Three and four players: the program ran out of memory as it started. What no player's console uses of the shared block
+  goes back to the heap now, about 3 GB with four. Their matches run at an even 30 frames a second (`MW2_SPLIT_FPS`).
+- The Enhanced picture's shade where surfaces meet reads less for the same picture.
+- `exit.txt` is written before the program ends, whichever player's console ended it.
+
 ## 0.5.7
 
 - Split screen: `where1.txt` and `where2.txt` are only kept with `MW2_RECORDER=1`. Keeping them cost a few frames in the

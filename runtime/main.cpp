@@ -28,6 +28,7 @@
 #include "platform.h"
 #include "run.h"
 #include "split.h"
+#include "split_shared.h"
 #include "adaptive.h"
 #include "report.h"
 #include "settings.h"
@@ -356,6 +357,7 @@ int mw2::Run(int argc, char** argv)
     crash::Step("online-ready", "the network service is up");
     crash::Step("guest-memory", "reserving the console's 4 GiB of address space and its 512 MB bank");
     if (!guest::Initialise()) return 1;
+    if (split::On()) kernel::LimitHeap(aw_split_heap_end());
     if (!LoadImage(launch.image)) return 1;
     launch.image = {};
     watchpoint::Install();

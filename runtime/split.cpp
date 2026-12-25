@@ -11,6 +11,11 @@
 #include "log.h"
 #include "run.h"
 #include "online/transport.h"
+#if defined(MW2_SWITCH2)
+extern "C" {
+#include <switch2/memory/heap.h>
+}
+#endif
 
 #include <chrono>
 #include <cstring>
@@ -222,6 +227,16 @@ void split::Frame(PPCContext& ctx, uint8_t* base)
     using namespace std::chrono_literals;
     const auto now = std::chrono::steady_clock::now();
     static uint32_t party = ~0u, lobby = ~0u;
+#if defined(MW2_SWITCH2)
+    // What several consoles run out of first.
+    static auto counted = now - 10s;
+    if (!g_index && now - counted >= 10s)
+    {
+        counted = now;
+        LOGI("split: %llu MB of the heap free, %d threads, last refused %x", (unsigned long long)(heapGetFreeSize() >> 20),
+             aw_split_threads(0, 0), aw_split_threads_refused());
+    }
+#endif
     static auto next = now + 3s, arrived = now;
     if (party != State(0) || lobby != State(1))
     {

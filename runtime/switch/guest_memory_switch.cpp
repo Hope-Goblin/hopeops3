@@ -51,6 +51,9 @@
 extern "C" const int mw2_ppc_aperture_folded;   // ppc_guest_folded.cpp, built for the Switch 2
 extern "C" {
 #include <switch2/memory/heap.h>
+// libounce's allocator of 64 KB pages, under its malloc (heap_pages.o). Any part of a block can be given back.
+void* _heapPagesAllocate(size_t size, size_t align);
+void _heapPagesFree(void* at, size_t size);
 }
 #include <cstdlib>
 
@@ -102,7 +105,10 @@ uint8_t* guest::Initialise()
     // from the arena that holds the rest of the heap, and the first run's
     // memalign of the space failed so. Never freed.
     const size_t size = split::On() ? aw_split_memory_size() : size_t(kSpace);
-    void* block = std::malloc(size + kBlockAlign);
+    // With more than two players the parts of the block that no console uses go back to the heap.
+    size_t from = 0, to = 0;
+    const bool parts = split::On() && aw_split_unused(0, &from, &to);
+    void* block = parts ? _heapPagesAllocate(size, kBlockAlign) : std::malloc(size + kBlockAlign);
     if (!block)
     {
         LOGE("guest memory: no block of %zu MB in the heap (heap %zu MB, %zu MB free)", size >> 20, HeapTotal() >> 20,
@@ -116,6 +122,13 @@ uint8_t* guest::Initialise()
     if (split::On())
     {
         std::memset(g_base, 0, size);
+        size_t back = 0;
+        for (int i = 0; parts && aw_split_unused(i, &from, &to); i++)
+        {
+            _heapPagesFree(g_base + from, to - from);
+            back += to - from;
+        }
+        if (parts) LOGI("guest memory: %zu MB of the block given back", back >> 20);
         aw_split_give_memory(g_base);
     }
     else std::memset(g_base, 0, kApertureBase);

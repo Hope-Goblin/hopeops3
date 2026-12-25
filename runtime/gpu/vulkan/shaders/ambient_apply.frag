@@ -3,7 +3,7 @@
 // four pixels round each of the scene's, of those on the same surface, laid
 // over the scene by multiplication.
 precision highp float;
-layout(set = 0, binding = 0) uniform sampler2D shade;
+layout(set = 0, binding = 0) uniform usampler2D shade;
 layout(set = 0, binding = 1) uniform sampler2D depth;
 layout(push_constant) uniform Push
 {
@@ -22,7 +22,9 @@ void main()
         for (int x = -1; x <= 1; x += 2)
         {
             vec2 tap = at + vec2(x, y) * push.size.xy;
-            vec4 light = textureGather(shade, tap, 0), there = textureGather(shade, tap, 1);
+            uvec4 both = textureGather(shade, tap, 0);
+            vec2 p = unpackHalf2x16(both.x), q = unpackHalf2x16(both.y), r = unpackHalf2x16(both.z), s = unpackHalf2x16(both.w);
+            vec4 light = vec4(p.x, q.x, r.x, s.x), there = vec4(p.y, q.y, r.y, s.y);
             vec4 same = max(vec4(0.0), 1.0 - abs(there / d - 1.0) * 24.0);
             sum += dot(light, same);
             weights += dot(same, vec4(1.0));

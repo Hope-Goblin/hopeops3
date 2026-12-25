@@ -18,7 +18,7 @@ namespace kernel
     struct Heap
     {
         const char* name;
-        const uint32_t end;
+        uint32_t end;               // lowered at start-up at most, before the first block
         std::atomic<uint32_t> top;
         std::mutex lock;
         std::map<uint32_t, uint32_t> live, free;   // address -> size

@@ -11,6 +11,7 @@
 #include <iterator>
 #include <map>
 #include <string>
+#include <thread>
 #include <vector>
 #include <pthread.h>
 
@@ -95,6 +96,32 @@ extern "C"
         std::lock_guard g(g_deviceLock);
         return g_memory ? g_memory + size_t(index) * kSplitStep : nullptr;
     }
+
+    // Four consoles took 6 GB of the 8.5 there are, and the program ended while the others compiled their
+    // shaders. Of that, 2 GB lie below the first console's image, where only the first pages of it and of the
+    // second are read, and each console has 416 MB for the title's heap: a match of zombies touches 14.
+    constexpr uint32_t kSplitHeapEnd = 0x8C000000u;
+    uint32_t aw_split_heap_end() { return aw_split_players() > 2 ? kSplitHeapEnd : 0xA0000000u; }
+    bool aw_split_unused(int which, size_t* from, size_t* to)
+    {
+        const int players = aw_split_players();
+        constexpr size_t kFirstPages = size_t(2) << 20;
+        if (players < 3 || which < 0 || which >= players + 2) return false;
+        *from = which == 0 ? kFirstPages : which == 1 ? kSplitStep + kFirstPages : size_t(which - 2) * kSplitStep + kSplitHeapEnd;
+        *to = which == 0 ? kSplitStep : which == 1 ? 0x7FC00000u : size_t(which - 2) * kSplitStep + 0xA0000000u;
+        return true;
+    }
+
+    static std::atomic<bool> g_ending{ false }, g_ended{ false };
+    static thread_local bool t_ending = false;
+    bool aw_split_ending()
+    {
+        if (!g_ending.exchange(true)) return t_ending = true;
+        // The thread that is writing, met again on its way out: nothing to wait for.
+        for (int i = 0; !t_ending && !g_ended.load() && i < 80; i++) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        return false;
+    }
+    void aw_split_ended() { g_ended.store(true); }
 
     static std::atomic<int> g_threadCount{ 0 };
     static std::atomic<unsigned> g_threadRefused{ 0 };

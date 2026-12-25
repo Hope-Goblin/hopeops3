@@ -632,12 +632,15 @@ void crash::StopHangMonitor() { g_ending.store(true, std::memory_order_relaxed);
 // writes it; the frame-pointer chain is the caller's.
 extern "C" void aw_nx_report_exit(const char* how, int code)
 {
-    static std::atomic<bool> once{ false };
-    if (once.exchange(true)) return;
+    // One thread of all the consoles writes it. The others used to go on and end the process under it.
+    if (!aw_split_ending()) return;
     std::fflush(stderr);
     g_report = std::fopen(ExitFile(), "w");
+    if (g_report) std::setvbuf(g_report, nullptr, _IONBF, 0);
     Line("\n[E] ---- %s (%d) on thread \"%s\" ----\n", how, code, t_name ? t_name : "?");
     Line("[E] last step: %s\n", crash::LastStep());
+    if (split::On()) Line("[E] split screen: console %d of %d, %d threads, last refused %x\n", split::Index() + 1,
+                          split::Players(), aw_split_threads(0, 0), aw_split_threads_refused());
     u64 total = 0, used = 0;
     svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
     svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
@@ -669,6 +672,7 @@ extern "C" void aw_nx_report_exit(const char* how, int code)
     }
     std::fflush(stderr);
     if (g_report) { std::fclose(g_report); g_report = nullptr; }
+    aw_split_ended();
     horizon::RestoreClocks();
 }
 

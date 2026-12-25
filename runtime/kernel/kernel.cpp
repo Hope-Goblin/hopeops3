@@ -343,6 +343,7 @@ const uint8_t* kernel::Spa(uint32_t& size)
     return g_spa;
 }
 
+void     kernel::LimitHeap(uint32_t end) { g_heap.end = end; }
 uint32_t kernel::AllocateGuest(uint32_t size, uint32_t alignment) { return g_heap.Alloc(size, alignment); }
 uint32_t kernel::AllocatePhysical(uint32_t size, uint32_t alignment) { return g_phys.Alloc(size, alignment); }
 bool     kernel::FreeGuest(uint32_t address) { return g_heap.Free(address); }

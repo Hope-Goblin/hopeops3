@@ -9,13 +9,13 @@
 // at that plane and nought at infinity, so a distance is one division away,
 // and everything here is in units of the nearest plane.
 precision highp float;
-layout(set = 0, binding = 0) uniform sampler2D depth;
+layout(set = 0, binding = 0) uniform sampler2D depth;   // every other pixel of the scene's (ambient_depth.frag)
 layout(push_constant) uniform Push
 {
     vec4 view;      // one over the scene's size; the tangents of half its angles
     vec4 shade;     // the radius; how dark; the distance the shade is gone at; depths over this are the hands'
 } push;
-layout(location = 0) out vec2 result;   // the light left; the depth, for the second step
+layout(location = 0) out uint packed_;  // the light left and the depth, half precision each, for the second step
 
 const int kTaps = 8;
 
@@ -23,17 +23,17 @@ vec3 PlaceOf(vec2 at, float d) { return vec3((at * 2.0 - 1.0) * push.view.zw, 1.
 
 void main()
 {
-    ivec2 pixel = ivec2(gl_FragCoord.xy) * 2;
+    ivec2 pixel = ivec2(gl_FragCoord.xy);
     float d = texelFetch(depth, pixel, 0).r;
-    result = vec2(1.0, d);
+    packed_ = packHalf2x16(vec2(1.0, d));
     if (d <= 1.0 / push.shade.z || d > push.shade.w) return;
 
-    vec2 at = (vec2(pixel) + 0.5) * push.view.xy;
+    vec2 at = (vec2(pixel * 2) + 0.5) * push.view.xy;
     vec3 here = PlaceOf(at, d);
     // The surface's own direction: of the neighbours on either side, the one
     // nearer in depth, so an edge does not bend it.
-    float l = texelFetch(depth, pixel - ivec2(2, 0), 0).r, r = texelFetch(depth, pixel + ivec2(2, 0), 0).r;
-    float u = texelFetch(depth, pixel - ivec2(0, 2), 0).r, b = texelFetch(depth, pixel + ivec2(0, 2), 0).r;
+    float l = texelFetch(depth, pixel - ivec2(1, 0), 0).r, r = texelFetch(depth, pixel + ivec2(1, 0), 0).r;
+    float u = texelFetch(depth, pixel - ivec2(0, 1), 0).r, b = texelFetch(depth, pixel + ivec2(0, 1), 0).r;
     vec2 step = push.view.xy * 2.0;
     vec3 across = abs(l - d) < abs(r - d) ? here - PlaceOf(at - vec2(step.x, 0.0), max(l, 1e-6))
                                           : PlaceOf(at + vec2(step.x, 0.0), max(r, 1e-6)) - here;
@@ -49,16 +49,16 @@ void main()
     float radius = push.shade.x, inside = radius * radius;
     vec2 reach = min(vec2(0.5 * radius * d) / push.view.zw, vec2(0.12, 0.2));
     float closed = 0.0;
-    ivec2 size = ivec2(1.0 / push.view.xy + 0.5);
+    ivec2 size = textureSize(depth, 0);
     for (int i = 0; i < kTaps; i++)
     {
         float share = (float(i) + 0.5) / float(kTaps);
         float angle = turn + float(i) * 2.3999632;
         // At a pixel's middle, where its depth was taken: on a wall seen
         // along its length half a pixel's error would pass for a hollow.
-        ivec2 texel = ivec2((at + vec2(cos(angle), sin(angle)) * reach * share) / push.view.xy);
+        ivec2 texel = ivec2((at + vec2(cos(angle), sin(angle)) * reach * share) / (push.view.xy * 2.0));
         if (any(lessThan(texel, ivec2(0))) || any(greaterThanEqual(texel, size))) continue;
-        vec2 tap = (vec2(texel) + 0.5) * push.view.xy;
+        vec2 tap = (vec2(texel * 2) + 0.5) * push.view.xy;
         float there = texelFetch(depth, texel, 0).r;
         if (there > push.shade.w || there <= 0.0) continue;
         vec3 way = PlaceOf(tap, there) - here;
@@ -68,5 +68,5 @@ void main()
     }
     float light = max(0.0, 1.0 - closed * push.shade.y * (2.0 / float(kTaps)));
     // Gone by a distance, where the title's own fog takes over.
-    result.x = mix(light, 1.0, smoothstep(0.5, 1.0, here.z / push.shade.z));
+    packed_ = packHalf2x16(vec2(mix(light, 1.0, smoothstep(0.5, 1.0, here.z / push.shade.z)), d));
 }
