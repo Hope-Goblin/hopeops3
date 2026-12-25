@@ -5,6 +5,8 @@
 - After the disc is copied out of its image, the launcher asks whether to delete the image from the SD card. Nothing is
   deleted unless you choose it, and only an image that was copied whole is offered.
 - README: how to unpack the disc on a computer.
+- The shaders compiled at the first start are saved at once. Before, a game closed in its first two minutes compiled them
+  all again at the next start, about 30 seconds of black screen.
 
 ## 0.6.0
 

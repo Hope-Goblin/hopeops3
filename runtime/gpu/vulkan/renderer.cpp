@@ -883,6 +883,12 @@ bool vk::renderer::Initialise()
     vk::pipeline::LogDeviceSummary();
     StartPreparing();
     PrewarmFromCache();
+#ifdef MW2_SWITCH
+    // The driver compiles the recorded shaders in there, half a minute of them on a cold cache, and
+    // the cache is otherwise written two minutes into the run at the soonest (CacheWriteEvery): a
+    // game closed before that did it all again at its next start.
+    vk::pipeline::SaveCacheNow();
+#endif
     StartKnown();
     vk::pipeline::OnDeviceLost(EndRunOnLostDevice);
     vk::record::Start(SettleGatheredDraws);

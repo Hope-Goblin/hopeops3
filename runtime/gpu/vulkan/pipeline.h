@@ -231,6 +231,8 @@ namespace vk::pipeline
     // cache to itself.
     int CreateGraphicsPipeline(const void* createInfo, void* pipeline, int* fromCache = nullptr);
     void SaveCache();
+    // At once, whatever was saved when: nothing is written if nothing is new.
+    void SaveCacheNow();
     // Whether the driver is given one creation at a time (a phone's, unless
     // it is Turnip): threads compiling side by side then only wait in turn.
     bool OneCreation();

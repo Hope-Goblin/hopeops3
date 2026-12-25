@@ -28,7 +28,7 @@ work.
 | **Needed** | Title update | **Title update 8** (version 0.0.8.5) | `tu00000005_00000000`, 116,740,096 bytes |
 | **Needed** | Compatibility Pack 1 | the only one | `A92CACF8DF6D9DB1C32970035A6B8B63B09C2F1641`, 1.93 GB |
 | **Needed** | Compatibility Pack 2 | the only one | `4FD64D1A99FF002F54CEE0FE922808E1D2D21A5341`, 35 MB |
-| Optional | The Giant (Zombies map) | | `2CCE693B22906AC3DC61772C3A0CABCCD1DA0C8F41`, 639 MB |
+| Optional | The Giant (Zombies map). Kino der Toten needs it too | | `2CCE693B22906AC3DC61772C3A0CABCCD1DA0C8F41`, 639 MB |
 | Optional | Other map packs | | Put them in too. The game reads them, but they are less tested |
 
 The long names and sizes are from one USA/Europe console. If your packs have other names, go by their titles in the Xbox
