@@ -135,7 +135,8 @@ namespace vk::renderer::detail
         // (bindings::kPiecewiseReadBack), and for each it would have to.
         uint32_t piecewise = 0, sampledAsSrgb = 0;
         const auto note = [&](uint32_t slot, uint32_t copyScale, bool readBack, bool undone) {
-            if (copyScale) scaled[copyScale == g.scale ? 0 : 1] |= 1u << slot;
+            // One at the title's own size (PassScale) is as the title sized it.
+            if (copyScale > 1) scaled[copyScale == g.scale ? 0 : 1] |= 1u << slot;
             if (undone) piecewise |= 1u << slot;
             else if (readBack) sampledAsSrgb |= 1u << slot;
         };

@@ -344,6 +344,11 @@ void horizon::ApplyDefaults()
     // pass's detail and colour (gpu/vulkan/shaders/frame_smooth.frag), and
     // textures filtered eight ways where the title asks for two.
     const char* const picture = getenv("MW2_PICTURE");
+#ifndef BO3_TITLE_ZM
+    // A match's sun shadows at the title's own size (PassScale); the
+    // launcher's Multiplayer shadows writes 1 for twice that at 1080p.
+    setenv("MW2_SHADOWS_FINE", "0", 0);
+#endif
     if (!picture || strcmp(picture, "original") != 0)
     {
         setenv("MW2_AMBIENT", "1", 0);

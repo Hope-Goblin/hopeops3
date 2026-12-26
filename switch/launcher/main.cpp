@@ -527,13 +527,17 @@ namespace
                 // The Switch 2's fixed resolution and its edge smoothing
                 // (runtime/switch/system_switch.cpp, gpu/vulkan/sharpen.cpp).
                 { "MW2_SCALE", "Resolution",
-                  "720p is the fastest. 1080p draws the game at 2560x1440 and shows it at 1920x1080, with finer shadows: "
+                  "720p is the fastest. 1080p draws the game at 2560x1440 and shows it at 1920x1080: "
                   "sharper, and much more work for the graphics chip.",
                   "Display", { { "", "720p" }, { "2", "1080p" } }, "" },
                 { "MW2_SCENE_DYNAMIC", "Dynamic resolution",
                   "Draws the 3D scene a little smaller while the graphics chip cannot keep up, and whole again after. "
                   "The menus and the HUD stay sharp. Off keeps every pixel, at a lower frame rate.",
                   "Display", { { "", "On" }, { "0", "Off" } }, "" },
+                { "MW2_SHADOWS_FINE", "Multiplayer shadows",
+                  "At 1080p, Finer draws the sun's shadows in multiplayer at twice the Xbox 360's size each way, which "
+                  "costs the graphics chip several milliseconds a frame. No difference at 720p.",
+                  "Display", { { "", "Original" }, { "1", "Finer" } }, "" },
                 { "MW2_PICTURE", "Picture",
                   "Enhanced adds soft shade where surfaces meet, sharper floors and walls at a distance, and with Edge "
                   "smoothing on, finer detail and contrast. Original is the Xbox 360's.",

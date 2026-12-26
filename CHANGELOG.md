@@ -10,6 +10,7 @@
 - Dynamic resolution: where the graphics chip is late, the 3D scene is drawn smaller for as long as it is, at 720p and
   at 1080p, with Multisampling or without. The HUD and the menus keep their size. On by default; **Settings** turns it
   off. Split screen is as it was.
+- Multiplayer at 1080p draws the sun's shadow maps at the game's own size. **Settings** has the finer ones.
 - Multiplayer has shaders of its own to prepare before a map (`cache/more-mp.bin`), and no list keeps one twice.
 - The game's render thread sleeps while it waits for the graphics chip, where it held a processor core before.
 - The game's recompiled code can be compiled by a profile of real matches (docs/BO3-SWITCH2.md, "The profile").

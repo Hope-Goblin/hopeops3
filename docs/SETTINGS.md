@@ -15,6 +15,7 @@ Lines the launcher does not know stay as they are, so the ones under "By hand" c
 | Picture | `MW2_PICTURE` | none: enhanced; `original` |
 | Edge smoothing | `MW2_FXAA` | `1` |
 | Dynamic resolution | `MW2_SCENE_DYNAMIC` | none: the 3D scene is drawn smaller while the graphics chip is late; `0`: always whole |
+| Multiplayer shadows | `MW2_SHADOWS_FINE` | none: the sun's shadow maps at the game's own size, whatever the resolution; `1`: at the scene's scale |
 | Multisampling | `MW2_NO_MSAA` | none: off; `0`: on |
 | Frame rate limit | `MW2_FPS_LIMIT` | `60`, `30` |
 | Frame rate counter | `MW2_SHOW_FPS` | `1` |

@@ -513,6 +513,8 @@ bool vk::renderer::Initialise()
         if (g.shadowScale < shadowAsked)
             LOGW("renderer: MW2_SHADOW_SCALE=%u is more than the device's %u-pixel images hold",
                  shadowAsked, properties.limits.maxImageDimension2D);
+        g.fineShadows = env::Number("MW2_SHADOWS_FINE", 1) != 0;
+        if (g.scale > 1 && !g.fineShadows) LOGI("renderer: the sun's shadows are drawn at the title's size");
         if (g.shadowScale != g.scale)
             LOGI("renderer: drawing the shadow maps at %ux the title's sizes", g.shadowScale);
     }
