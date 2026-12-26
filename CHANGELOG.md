@@ -11,10 +11,12 @@
   at 1080p, with Multisampling or without. The HUD and the menus keep their size. On by default; **Settings** turns it
   off. Split screen is as it was.
 - Multiplayer at 1080p draws the sun's shadow maps at the game's own size. **Settings** has the finer ones.
-- Multiplayer has shaders of its own to prepare before a map (`cache/more-mp.bin`), and no list keeps one twice.
+- Multiplayer prepares the shaders of a list of its own before a map, where there is one: `cache/more-mp.bin`, which
+  `tools/shader_list.py` makes out of your own runs. No list keeps one twice.
 - The game's render thread sleeps while it waits for the graphics chip, where it held a processor core before.
 - The game's recompiled code can be compiled by a profile of real matches (docs/BO3-SWITCH2.md, "The profile").
 - The log says every ten seconds how much of a processor core each thread took (`MW2_REPORT_SECONDS=1`).
+- A crash leaves a line on the SD card before anything else (`crash-first.txt`).
 - A new icon, three plain bars, in the Homebrew Menu and at the top of the launcher.
 
 ## 0.6.0
