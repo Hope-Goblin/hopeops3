@@ -1002,13 +1002,12 @@ namespace
 
         void DrawHeader(const std::string& title, const std::string& under)
         {
-            // The port's own mark, out of its icon: three towers before the moon.
+            // The port's own mark, out of its icon: three bars.
             constexpr float x = kLeft + 26, y = 88;
-            draw.Disc(x, y, 26, kAccent);
             for (int i = -1; i <= 1; i++)
             {
-                const float at = x + i * 10, tall = i ? 12.5f : 18;
-                draw.Shape({ { at - 3, y - tall + 2 }, { at + 3, y - tall }, { at + 3, y + tall - 2 }, { at - 3, y + tall } }, kInk);
+                const float at = x + i * 17.3f;
+                draw.Shape({ { at - 5.6f, y - 17.4f }, { at + 5.6f, y - 23 }, { at + 5.6f, y + 17.4f }, { at - 5.6f, y + 23 } }, kAccent);
             }
             draw.Text(Font::Title, 42, kLeft + 76, 46, title, kWhite, 1, Align::Left, 2);
             draw.Text(Font::Body, 23, kLeft + 77, 99, under, kDim);

@@ -7,7 +7,7 @@
 - README: how to unpack the disc on a computer.
 - The shaders compiled at the first start are saved at once. Before, a game closed in its first two minutes compiled them
   all again at the next start, about 30 seconds of black screen.
-- A new icon, three towers before a blood moon, in the Homebrew Menu and at the top of the launcher.
+- A new icon, three plain bars, in the Homebrew Menu and at the top of the launcher.
 
 ## 0.6.0
 
