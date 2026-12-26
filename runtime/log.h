@@ -227,6 +227,18 @@ namespace mw2log
 #   define MW2_LOG_AT(level, fmt, ...) mw2log::Write(level, fmt, ##__VA_ARGS__)
 #endif
 
+namespace mw2log
+{
+    // What has been logged, on the card now: for the few places a console has
+    // stopped at without a word, where the log's writer comes round too late.
+    inline void Now()
+    {
+#ifdef MW2_SWITCH
+        std::fflush(stderr);
+#endif
+    }
+}
+
 #define LOGI(fmt, ...) MW2_LOG_AT('i', fmt, ##__VA_ARGS__)
 #define LOGW(fmt, ...) MW2_LOG_AT('w', fmt, ##__VA_ARGS__)
 #define LOGE(fmt, ...) MW2_LOG_AT('E', fmt, ##__VA_ARGS__)

@@ -17,6 +17,7 @@
 - The game's recompiled code can be compiled by a profile of real matches (docs/BO3-SWITCH2.md, "The profile").
 - The log says every ten seconds how much of a processor core each thread took (`MW2_REPORT_SECONDS=1`).
 - A crash leaves a line on the SD card before anything else (`crash-first.txt`).
+- A game that stands still leaves where every part of it was (`stopped.txt`).
 - A new icon, three plain bars, in the Homebrew Menu and at the top of the launcher.
 
 ## 0.6.0

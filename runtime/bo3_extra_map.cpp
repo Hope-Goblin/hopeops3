@@ -177,6 +177,8 @@ namespace
     {
         if (g_on != kino)
         {
+            LOGI("kino: changing to %s", kino ? "Kino der Toten" : "The Giant");
+            mw2log::Now();
             // Without this a match of one player shows its film for the whole
             // of the loading, and with none a black screen; with it, the picture.
             // Run here and not queued: the loading screen is made before the
@@ -198,6 +200,7 @@ namespace
         kernel::LooseMaps(kino);
         if (kino) gpu::replace::OpenPack(kernel::LooseMapFolder() / "zm_kino.textures");
         Dress();
+        mw2log::Now();
     }
 }
 

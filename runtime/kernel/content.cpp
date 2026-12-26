@@ -923,6 +923,7 @@ PPC_FUNC(__imp__XamContentCreateEx)
         LOGK("content: mounted %s: on %s (device %u, type %u, %s)", drive.c_str(),
              package.string().c_str(), device, type,
              !existed ? "new" : clear ? "emptied" : "existing");
+        if (clear) mw2log::Now();
         if (!existed) safe_area::NewSave(file);
     }
     // Asked to open a package nobody has saved yet: the first look for a new
@@ -951,6 +952,7 @@ PPC_FUNC(__imp__XamContentClose)
     {
         UnmountDevice(drive);
         LOGK("content: closed %s:", drive.c_str());
+        mw2log::Now();
     }
     CompleteOverlapped(ctx.r4.u32, X_ERROR_SUCCESS);
     ctx.r3.u64 = X_ERROR_SUCCESS;
