@@ -79,6 +79,34 @@ namespace scene_share
         return span;
     }
 
+    // Where to cut a span that stops short of the part's edge, in the image's
+    // pixels. Stretched whole, a span a pixel short put every pixel of the
+    // picture off by its share of that one: at 58% of 880 the right of the
+    // screen came 4 pixels further right than at the whole scene, and jumped
+    // back when the scene was drawn whole again. So it is stretched as far as
+    // `from` by the part's own share, and only what is left of it, some
+    // pixels at the edge, by a little more. `into` is where `from` falls in
+    // the rectangle, the nearest to a whole pixel there is near the edge.
+    // `perPixel`: how many of the rectangle's pixels one of the part's is.
+    struct Cut
+    {
+        int32_t from = 0, into = 0;   // from the span's and the rectangle's start; 0: not cut
+    };
+    inline Cut CutNearEdge(int32_t span, int32_t rectangle, double perPixel)
+    {
+        Cut cut;
+        double nearest = 1.0;
+        for (int32_t from = span - 4; from > 0 && from >= span - 24; from--)
+        {
+            const double exact = double(from) * perPixel;
+            const int32_t into = int32_t(std::lround(exact));
+            if (into >= rectangle) continue;
+            const double off = std::fabs(exact - double(into));
+            if (off < nearest - 1e-6) { nearest = off; cut = { from, into }; }
+        }
+        return cut;
+    }
+
     // The steps a run goes through. `top` is where the scene starts and the
     // most it is drawn at; `levels` how many steps there are from the whole
     // scene, so the last is `levels - 1`.

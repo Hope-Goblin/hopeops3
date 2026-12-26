@@ -83,8 +83,8 @@ namespace
             if (line.rfind("first ", 0) == 0) { book.first = std::strtoull(line.c_str() + 6, &end, 16); continue; }
             if (line.rfind("machine ", 0) == 0) { book.machine = std::strtoull(line.c_str() + 8, &end, 16); continue; }
             if (line.size() < 14 || line[12] != ' ') continue;
-            const uint64_t id = std::strtoull(line.substr(0, 12).c_str(), &end, 16);
-            if (!id || *end) continue;
+            const uint64_t id = std::strtoull(line.c_str(), &end, 16);
+            if (!id || end != line.c_str() + 12) continue;
             book.profiles.push_back({ id, line.substr(13, 15) });   // a gamertag's longest
         }
         return book;

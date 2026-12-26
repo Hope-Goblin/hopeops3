@@ -17,6 +17,7 @@
 bool vk::pipeline::Initialise(void*, void*, void*, uint32_t, void*) { return false; }
 void vk::pipeline::Shutdown() {}
 void vk::pipeline::SaveCache() {}
+void vk::pipeline::SaveCacheNow() {}
 bool vk::pipeline::OneCreation() { return true; }
 bool vk::pipeline::ParallelBuild() { return false; }
 bool vk::pipeline::Turnip() { return false; }
@@ -2154,6 +2155,7 @@ std::mutex& vk::pipeline::QueueMutex() { return *aw_split_queue_mutex(); }
 void*    vk::pipeline::SetLayout(uint32_t set) { return set < 3 ? g.sets[set] : nullptr; }
 void*    vk::pipeline::Layout() { return g.layout; }
 void     vk::pipeline::SaveCache() { ::SaveCache(); }
+void     vk::pipeline::SaveCacheNow() { ::SaveCache(true); }
 bool     vk::pipeline::OneCreation() { return g.oneCreation; }
 bool     vk::pipeline::ParallelBuild() { return g.parallelBuild; }
 bool     vk::pipeline::Turnip() { return g.turnip; }

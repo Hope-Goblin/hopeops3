@@ -798,7 +798,13 @@ namespace vk::renderer::detail
             RetireBeforeDestroy();
             DestroyTarget(found->second);
             width = std::min(kLargestSide, std::max(width, found->second.width));
+            // A depth surface that grows does so again: Black Ops III's shadows
+            // of small lights asked for 246 rows, then 256, 268, 298 ... 342 in
+            // a quarter of a second, each a wait for an idle chip and a new
+            // image. So it grows by 128 rows at a time.
+            const bool taller = key.depth && height > found->second.height;
             height = std::min(kLargestSide, std::max(height, found->second.height));
+            if (taller) height = std::min({ kLargestSide, 4096u, (height + 127) & ~127u });
             g.targets.erase(found);
             g.lastTargets[0] = g.lastTargets[1] = {};
         }
@@ -811,7 +817,7 @@ namespace vk::renderer::detail
         target.format = VkFormat(key.format);
         target.guestFormat = guestFormat;
         target.samples = HostSamples(key.samples);
-        target.stretches = Stretches(target.format, key.depth);
+        target.stretches = Stretches(target.format, key.depth) || (key.depth && SceneSamples());
         if (target.format == VK_FORMAT_UNDEFINED) { Skip("render target format"); return nullptr; }
 
         // TRANSFER_DST because targets are cleared with transfer commands --

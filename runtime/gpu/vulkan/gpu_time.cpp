@@ -302,9 +302,13 @@ uint64_t vk::gpu_time::Busy() { return g.busyNanoseconds.load(std::memory_order_
 // is 625/384 real ones, as NVN converts them -- and NVK reports 1. Left alone,
 // every GPU time read 1.63 times short: a level's frames 53 ms on the chip
 // when submissions came every 87 and the chip was never idle (MW2_GPU_TIMELINE).
+//
+// The Switch 2's are nanoseconds as reported: with the factor, a frame that
+// waited for the chip throughout read 30.4 ms at 54 frames a second, and
+// 32.6 at 50, which is 18.7 and 20.0 without it: the frame's own length.
 double vk::gpu_time::NanosecondsPerTick(const VkPhysicalDeviceLimits& limits)
 {
-#ifdef MW2_SWITCH
+#if defined(MW2_SWITCH) && !defined(MW2_SWITCH2)
     if (limits.timestampPeriod == 1.0f) return 625.0 / 384.0;
 #endif
     return limits.timestampPeriod;

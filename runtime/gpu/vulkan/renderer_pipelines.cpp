@@ -2269,11 +2269,23 @@ namespace vk::renderer::detail
         const auto same = [](const Recorded& a, const Recorded& b) { return !std::memcmp(&a, &b, sizeof a); };
         size_t added = 0;
         const size_t own = wanted.size();
+        const bool multisampled = !env::Flag("MW2_NO_MSAA");
         for (uint32_t i = 0; i < header[3]; i++)
         {
             Recorded more;
             std::memcpy(&more, bytes.data() + at + i * sizeof(Recorded), sizeof more);
-            bool have = false;
+            // One of a multisampled surface, which a run without them never
+            // draws; and one of a surface that is multisampled in this run,
+            // where the list has it so right after it (tools/shader_list.py).
+            bool have = more.samples > 1 && !multisampled;
+            if (more.samples == 1 && multisampled && i + 1 < header[3])
+            {
+                Recorded twin;
+                std::memcpy(&twin, bytes.data() + at + size_t(i + 1) * sizeof(Recorded), sizeof twin);
+                const uint32_t samples = twin.samples;
+                twin.samples = 1;
+                have = samples > 1 && same(twin, more);
+            }
             for (size_t w = 0; w < own && !have; w++) have = same(wanted[w], more);
             if (have) continue;
             wanted.push_back(more);
@@ -2377,6 +2389,17 @@ namespace vk::renderer::detail
         }();
         ReadMoreRecorded(wanted);
         if (wanted.empty()) return;
+        // Once each: a list many runs have added to held one pipeline up to
+        // nineteen times, 3,465 for 1,061 of them.
+        {
+            std::unordered_set<std::string> seen;
+            const size_t listed = wanted.size();
+            std::erase_if(wanted, [&](const Recorded& one) {
+                return !seen.emplace(reinterpret_cast<const char*>(&one), sizeof one).second;
+            });
+            if (wanted.size() != listed)
+                LOGI("renderer: %zu of the %zu recorded pipelines were in the list before", listed - wanted.size(), listed);
+        }
 
         // Not the ones a program with the generated parameter has taken the
         // place of (Supersede): the file's shaders are all made by now, so

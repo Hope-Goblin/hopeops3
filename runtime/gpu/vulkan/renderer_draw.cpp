@@ -135,7 +135,8 @@ namespace vk::renderer::detail
         // (bindings::kPiecewiseReadBack), and for each it would have to.
         uint32_t piecewise = 0, sampledAsSrgb = 0;
         const auto note = [&](uint32_t slot, uint32_t copyScale, bool readBack, bool undone) {
-            if (copyScale) scaled[copyScale == g.scale ? 0 : 1] |= 1u << slot;
+            // One at the title's own size (PassScale) is as the title sized it.
+            if (copyScale > 1) scaled[copyScale == g.scale ? 0 : 1] |= 1u << slot;
             if (undone) piecewise |= 1u << slot;
             else if (readBack) sampledAsSrgb |= 1u << slot;
         };
@@ -1435,7 +1436,7 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
     // are in those pixels, `across` and `down` of the surface's to each.
     if (clearRectangles && edramMode == gpu::EdramMode::ColorDepth && usePitch % surface.Pitch() == 0 && (r[gpu::RB_COLOR_MASK] & 0xF) == 0xF && depthState.ZEnable() &&
         depthState.StencilEnable() && depthState.StencilFunc() == 7 && depthState.StencilZPass() == 2 &&
-        !DrawnSmaller(*colourTarget) && !g.guestCounting && depthInfo.Format() <= 1 && colour.ExpBias() == 0 &&
+        !g.guestCounting && depthInfo.Format() <= 1 && colour.ExpBias() == 0 &&
         r[gpu::RB_BLENDCONTROL0] == 0x00010001 && !call.indexed && call.indexCount == 3 && SceneClears())
     {
         const gpu::StencilRefMask stencil{ r[gpu::RB_STENCILREFMASK] };
@@ -1502,11 +1503,12 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
     const uint32_t passWidth = std::min(colourTarget->width, depthTarget->width);
     const uint32_t passHeight = std::min(colourTarget->height, depthTarget->height);
     // A surface of the scene's is drawn in this frame's part of it
-    // (renderer_scene.cpp), its depth with it: single-sampled ones that a
-    // resolve can stretch out of, at the title's own size.
-    const bool ofScene = g.scene.on && usePitch == g.scene.pitch && passScale == 1 &&
-                         colourTarget->samples == VK_SAMPLE_COUNT_1_BIT && colourTarget->stretches &&
-                         depthTarget->stretches;
+    // (renderer_scene.cpp), its depth with it: ones that a resolve can
+    // stretch out of, the multisampled too where a depth copy is a draw. The
+    // part is in the title's pixels, and the pass's scale is on top of it.
+    const bool ofScene = g.scene.on && usePitch == g.scene.pitch && passScale == g.scale &&
+                         (colourTarget->samples == VK_SAMPLE_COUNT_1_BIT || SceneSamples()) &&
+                         colourTarget->stretches && depthTarget->stretches;
     colourTarget->drawnWidth = depthTarget->drawnWidth = ofScene ? g.scene.drawnWidth : 0;
     colourTarget->drawnHeight = depthTarget->drawnHeight = ofScene ? g.scene.drawnHeight : 0;
     const VkImageView passDepth = colourOnly ? VK_NULL_HANDLE : depthTarget->view;
@@ -2210,7 +2212,7 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
         if (clearRectangles || stencilRectangle)
         {
             uint32_t rows = 0;
-            if (ofScene && DrawnSmaller(*colourTarget)) rows = colourTarget->drawnHeight;
+            if (ofScene && DrawnSmaller(*colourTarget)) rows = colourTarget->drawnHeight * passScale;
             else if (colourTarget->liveHeight)
                 rows = std::max({ colourTarget->liveHeight, colourTarget->rowsRead * passScale,
                                   depthTarget->rowsRead * passScale });

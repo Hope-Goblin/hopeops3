@@ -57,6 +57,7 @@ namespace
     // In the game's folder (home.h), worked out by crash::Install: a fault
     // handler only reads them.
     const char* CrashFile() { static const char* const path = home::At("crash.txt"); return path; }
+    const char* MarkFile() { static const char* const path = home::At("crash-first.txt"); return path; }
     const char* ExitFile() { static const char* const path = home::At("exit.txt"); return path; }
     const char* ProfileFile() { static const char* const path = home::At("profile.txt"); return path; }
 
@@ -401,6 +402,115 @@ namespace
         if (g_report) { std::fclose(g_report); g_report = nullptr; }
     }
 
+    // A whole file straight through the file service, with no stdio, no heap
+    // and no lock of ours. `name` is the caller's, FS_MAX_PATH long: the
+    // service takes the whole of it.
+    void Store(const char* where, char* name, const char* text, size_t size)
+    {
+        const char* path = std::strchr(where, '/');
+        FsFileSystem* const card = fsdevGetDeviceFileSystem("sdmc");
+        if (!card || !path) return;
+        std::snprintf(name, FS_MAX_PATH, "%s", path);
+        fsFsDeleteFile(card, name);
+        fsFsCreateFile(card, name, 0, 0);
+        FsFile file;
+        if (R_FAILED(fsFsOpenFile(card, name, FsOpenMode_Write | FsOpenMode_Append, &file))) return;
+        fsFileWrite(&file, 0, text, u64(size), FsWriteOption_Flush);
+        fsFileClose(&file);
+    }
+
+    // The fault in one line, before anything else is tried: straight to the SD
+    // card through the file service, with no stdio, no heap and no lock of
+    // ours. Report() needs all three, and a thread that faulted holding one
+    // would leave nothing at all.
+    void Mark(uint32_t type, const ThreadExceptionFrameA64& frame, const uint64_t* saved)
+    {
+        static char text[1024];
+        int size = std::snprintf(text, sizeof text,
+                                 "%s type %x esr %08x far %016lx pc %lx (aw+%lx) lr %lx (aw+%lx) sp %lx thread %s\n",
+                                 Kind(type, frame.esr), type, frame.esr, (unsigned long)frame.far,
+                                 (unsigned long)frame.elr_el1, (unsigned long)Program(frame.elr_el1),
+                                 (unsigned long)frame.lr, (unsigned long)Program(frame.lr), (unsigned long)frame.sp,
+                                 t_name ? t_name : "?");
+        uintptr_t fp = saved[29 - 9];
+        for (int depth = 0; depth < 24 && size < int(sizeof text) - 24 && Readable(fp); depth++)
+        {
+            const auto* record = reinterpret_cast<const uintptr_t*>(fp);
+            size += std::snprintf(text + size, sizeof text - size, "aw+%lx\n", (unsigned long)Program(record[1]));
+            if (record[0] <= fp) break;
+            fp = record[0];
+        }
+        size = std::min(size, int(sizeof text) - 1);
+        static char name[FS_MAX_PATH];
+        Store(MarkFile(), name, text, size_t(size));
+    }
+
+    // A game that stands still: no fault, no exit, and often no log either,
+    // since whoever stands may hold the log's lock. When no picture has been
+    // shown for kStill seconds, where every thread is goes to stopped.txt the
+    // way Mark writes, once for each time; a loading screen that stands as long
+    // leaves one too, and the next overwrites it.
+    const char* StoppedFile() { static const char* const path = home::At("stopped.txt"); return path; }
+
+    void WatchPictures()
+    {
+        constexpr unsigned kStill = 8, kMost = 16;
+        static char text[96 * 1024], name[FS_MAX_PATH];
+        svcSetThreadPriority(CUR_THREAD_HANDLE, 0x2A);
+        const Handle self = threadGetCurHandle();
+        uint64_t last = 0;
+        unsigned still = 0, written = 0;
+        while (written < kMost)
+        {
+            svcSleepThread(1'000'000'000ll);
+            const uint64_t now = vk::PresentedFrames();
+            still = now == last && now && !g_ending.load(std::memory_order_relaxed) ? still + 1 : 0;
+            last = now;
+            if (still != kStill) continue;
+            written++;
+            // The list's lock is only ever held for a copy or an insertion.
+            std::vector<Registered> threads;
+            {
+                std::lock_guard g(g_threadsLock);
+                threads.assign(g_handles.begin(), g_handles.end());
+            }
+            size_t size = 0;
+            const auto put = [&](const char* format, auto... values) {
+                if (size + 1 >= sizeof text) return;
+                const int n = std::snprintf(text + size, sizeof text - size, format, values...);
+                if (n > 0) size = std::min(size + size_t(n), sizeof text - 1);
+            };
+            put("%s no picture for %u s after %llu; heap %zu MB free; last step %s; consumer at %s, recorder at %s\n",
+                mw2log::Stamp(), kStill, (unsigned long long)now, HeapFree() >> 20, crash::LastStep(),
+                hang::Where(hang::kConsumer), hang::Where(hang::kRecorder));
+            for (const Registered& t : threads)
+            {
+                if (t.handle == self || R_FAILED(svcSetThreadActivity(t.handle, ThreadActivity_Paused))) continue;
+                // Nothing that takes a lock while it is paused.
+                ThreadContext c{};
+                uintptr_t at[12]{};
+                if (R_SUCCEEDED(svcGetThreadContext3(&c, t.handle)))
+                {
+                    uintptr_t fp = c.fp;
+                    for (uintptr_t& from : at)
+                    {
+                        if (!Readable(fp)) break;
+                        const auto* record = reinterpret_cast<const uintptr_t*>(fp);
+                        from = Program(record[1]);
+                        if (record[0] <= fp) break;
+                        fp = record[0];
+                    }
+                }
+                svcSetThreadActivity(t.handle, ThreadActivity_Runnable);
+                put("%s: aw+%lx %lx", t.name ? t.name : "?", (unsigned long)Program(c.pc.x), (unsigned long)Program(c.lr));
+                for (const uintptr_t from : at)
+                    if (from) put(" %lx", (unsigned long)from);
+                put("\n");
+            }
+            Store(StoppedFile(), name, text, size);
+        }
+    }
+
     void Watchdog(unsigned seconds)
     {
         std::this_thread::sleep_for(std::chrono::seconds(seconds));
@@ -423,6 +533,7 @@ extern "C" bool aw_nx_exception(uint32_t type, ThreadExceptionFrameA64* frame, c
         guest::CommitOnTouch(reinterpret_cast<const void*>(frame->far)))
         return true;
 
+    Mark(type, *frame, saved);
     Report(type, *frame, saved);
     crash::OnFault();
     return false;
@@ -431,8 +542,12 @@ extern "C" bool aw_nx_exception(uint32_t type, ThreadExceptionFrameA64* frame, c
 void crash::Install()
 {
     CrashFile();
+    MarkFile();
     ExitFile();
     ProfileFile();
+    StoppedFile();
+    // The split screen's consoles share the picture's count, and have a recorder of their own.
+    if (!split::On()) std::thread(WatchPictures).detach();
     if (const unsigned seconds = unsigned(diag::Number("MW2_WATCHDOG")))
     {
         LOGI("watchdog armed for %u seconds", seconds);

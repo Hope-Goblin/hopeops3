@@ -299,11 +299,19 @@ namespace vk::renderer::detail
         Target* const colour = FindTarget(g.currentColourKey);
         if (!colour || colour->depth || colour->width != depth.width || colour->height != depth.height ||
             colour->samples != depth.samples || colour->scale != depth.scale || colour->colourDrawsThisFrame < 24 ||
-            DrawnSmaller(*colour))
+            colour->drawnWidth != depth.drawnWidth || colour->drawnHeight != depth.drawnHeight)
             return;
         a.frame = g.frames;
-        const VkExtent2D scene{ std::min(copy.width, colour->width) * colour->scale,
+        const VkExtent2D whole{ std::min(copy.width, colour->width) * colour->scale,
                                 std::min(copy.height, colour->height) * colour->scale };
+        // The part of its surface the scene is in, where it is drawn smaller
+        // (renderer_scene.cpp). The copy of its depth has been stretched over
+        // the whole. The small pictures stay as large as the whole scene's.
+        const bool smaller = DrawnSmaller(*colour);
+        const float stretch[2] = { smaller ? float(g.scene.width) / float(colour->drawnWidth) : 1.0f,
+                                   smaller ? float(g.scene.height) / float(colour->drawnHeight) : 1.0f };
+        const VkExtent2D scene{ smaller ? std::min(whole.width, colour->drawnWidth * colour->scale) : whole.width,
+                                smaller ? std::min(whole.height, colour->drawnHeight * colour->scale) : whole.height };
         const VkExtent2D half{ (scene.width + 1) / 2, (scene.height + 1) / 2 };
         if (a.apply && (a.applyFormat != colour->format || a.applySamples != colour->samples))
         {
@@ -324,7 +332,7 @@ namespace vk::renderer::detail
             a.applySamples = colour->samples;
             LOGI("renderer: shade where surfaces meet, over the %ux%u scene (MW2_AMBIENT)", scene.width, scene.height);
         }
-        if (a.failed || !a.halve || !a.shade || !a.apply || !MakeShade(half.width, half.height))
+        if (a.failed || !a.halve || !a.shade || !a.apply || !MakeShade((whole.width + 1) / 2, (whole.height + 1) / 2))
         {
             a.failed = true;
             LOGW("renderer: no shade where surfaces meet: it cannot be made on this device");
@@ -335,7 +343,8 @@ namespace vk::renderer::detail
         a.next += 3;
         const Push shade{ { 1.0f / float(scene.width), 1.0f / float(scene.height), look.tanX, look.tanY,
                             look.radius / look.near, look.dark, look.gone / look.near, look.hands } };
-        const Push apply{ { 1.0f / float(half.width), 1.0f / float(half.height), look.hands, look.alone ? 1.0f : 0.0f } };
+        const Push halve{ { stretch[0], stretch[1] } };
+        const Push apply{ { 1.0f / float(a.width), 1.0f / float(a.height), look.hands, look.alone ? 1.0f : 0.0f, stretch[0], stretch[1] } };
         const VkPipelineLayout pipelineLayout = static_cast<VkPipelineLayout>(vk::pipeline::Layout());
         const VkDescriptorSet textures = static_cast<VkDescriptorSet>(vk::textures::Set()), memory = g.slots[g.slot].memorySet;
         const uint32_t dynamicOffsets = DynamicOffsets();
@@ -351,7 +360,7 @@ namespace vk::renderer::detail
                     VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
                     VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
         };
-        Record([=, pipeline = a.halve, from = copy.view, into = a.depth](VkCommandBuffer command) { draw(command, into, pipeline, zeroth, from, shade); });
+        Record([=, pipeline = a.halve, from = copy.view, into = a.depth](VkCommandBuffer command) { draw(command, into, pipeline, zeroth, from, halve); });
         PassTimesMark("shade where surfaces meet: the depth, halved %ux%u", half.width, half.height);
         Record([=, pipeline = a.shade, from = a.depth.view, into = a.light](VkCommandBuffer command) { draw(command, into, pipeline, first, from, shade); });
         PassTimesMark("shade where surfaces meet: the shade %ux%u", half.width, half.height);

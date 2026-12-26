@@ -252,9 +252,15 @@ void platform::PrintBacktrace(const char* why, char level)
     std::fflush(stderr);
 }
 
-// No thread clocks the report could read across threads, and no load figures.
-uintptr_t platform::ThreadClock() { return 0; }
-bool platform::ThreadTime(uintptr_t, uint64_t&) { return false; }
+// A thread's time on any core, by its handle. No load figures.
+uintptr_t platform::ThreadClock() { return uintptr_t(threadGetCurHandle()); }
+bool platform::ThreadTime(uintptr_t clock, uint64_t& nanoseconds)
+{
+    u64 ticks = 0;
+    if (!clock || R_FAILED(svcGetInfo(&ticks, InfoType_ThreadTickCount, Handle(clock), ~0ull))) return false;
+    nanoseconds = armTicksToNs(ticks);
+    return true;
+}
 bool platform::ThreadReadyTime(uint32_t, uint64_t&) { return false; }
 bool platform::ProcessorLoad(Load&) { return false; }
 

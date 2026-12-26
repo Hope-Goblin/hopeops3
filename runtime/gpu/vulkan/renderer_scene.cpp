@@ -116,10 +116,9 @@ namespace vk::renderer::detail
         // A surface is a whole number of EDRAM tiles wide, and the scene's
         // are told from the frame's by that width.
         const uint32_t pitch = (size.width + 79) / 80 * 80;
-        if (pitch == (frame.width + 79) / 80 * 80 || g.scale != 1)
+        if (pitch == (frame.width + 79) / 80 * 80)
         {
-            LOGI("renderer: the scene keeps its size: %s", g.scale != 1 ? "MW2_SCALE draws it larger"
-                                                                         : "its surfaces are as wide as the frame's");
+            LOGI("renderer: the scene keeps its size: its surfaces are as wide as the frame's");
             return false;
         }
         scene.on = true;
@@ -331,14 +330,52 @@ namespace vk::renderer::detail
                                                           scene_share::kTileColumns);
         const scene_share::Span y = scene_share::PartSpan(uint32_t(at.y), height, g.scene.height, from.drawnHeight, down,
                                                           scene_share::kTileRows);
+        // All of it in the title's pixels up to here: MW2_SCALE of the image's
+        // to each. The pixel left off at the part's edge is one of the image's.
+        const int32_t scale = int32_t(from.scale);
+        const auto end = [scale](int32_t to, uint32_t drawn) {
+            return to == int32_t(drawn) - 1 ? int32_t(drawn) * scale - 1 : to * scale;
+        };
         VkImageBlit blit{};
         blit.srcSubresource = { aspect, 0, 0, 1 };
-        blit.srcOffsets[0] = { x.from, y.from, 0 };
-        blit.srcOffsets[1] = { x.to, y.to, 1 };
+        blit.srcOffsets[0] = { x.from * scale, y.from * scale, 0 };
+        blit.srcOffsets[1] = { end(x.to, from.drawnWidth), end(y.to, from.drawnHeight), 1 };
         blit.dstSubresource = blit.srcSubresource;
-        blit.dstOffsets[0] = { into.x, into.y, 0 };
-        blit.dstOffsets[1] = { into.x + int32_t(width), into.y + int32_t(height), 1 };
+        blit.dstOffsets[0] = { into.x * scale, into.y * scale, 0 };
+        blit.dstOffsets[1] = { (into.x + int32_t(width)) * scale, (into.y + int32_t(height)) * scale, 1 };
         return blit;
+    }
+
+    uint32_t SceneBlits(const Target& from, VkImageAspectFlags aspect, VkOffset2D at, VkOffset2D into,
+                        uint32_t width, uint32_t height, VkImageBlit (&blits)[4])
+    {
+        const VkImageBlit whole = SceneBlit(from, aspect, at, into, width, height);
+        const int32_t scale = int32_t(from.scale);
+        const scene_share::Cut x = whole.srcOffsets[1].x != int32_t(from.drawnWidth) * scale - 1 ? scene_share::Cut{} :
+            scene_share::CutNearEdge(whole.srcOffsets[1].x - whole.srcOffsets[0].x, int32_t(width) * scale,
+                                     double(g.scene.width) / double(from.drawnWidth));
+        const scene_share::Cut y = whole.srcOffsets[1].y != int32_t(from.drawnHeight) * scale - 1 ? scene_share::Cut{} :
+            scene_share::CutNearEdge(whole.srcOffsets[1].y - whole.srcOffsets[0].y, int32_t(height) * scale,
+                                     double(g.scene.height) / double(from.drawnHeight));
+        uint32_t count = 0;
+        for (uint32_t row = 0; row < (y.from ? 2u : 1u); row++)
+            for (uint32_t column = 0; column < (x.from ? 2u : 1u); column++)
+            {
+                VkImageBlit& blit = blits[count++];
+                blit = whole;
+                const uint32_t across = column ? 0 : 1, down = row ? 0 : 1;   // which end the cut is
+                if (x.from)
+                {
+                    blit.srcOffsets[across].x = whole.srcOffsets[0].x + x.from;
+                    blit.dstOffsets[across].x = whole.dstOffsets[0].x + x.into;
+                }
+                if (y.from)
+                {
+                    blit.srcOffsets[down].y = whole.srcOffsets[0].y + y.from;
+                    blit.dstOffsets[down].y = whole.dstOffsets[0].y + y.into;
+                }
+            }
+        return count;
     }
 }
 

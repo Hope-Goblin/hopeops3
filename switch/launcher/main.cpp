@@ -390,6 +390,7 @@ namespace
             else if (screen == Screen::Settings) StepSettings(down);
             else if (screen == Screen::Tools) StepTools(down);
             else if (screen == Screen::Report || screen == Screen::About) StepPage(down);
+            else if (screen == Screen::Spent) StepSpent(down);
             else StepHome(down);
             if (leaving) return true;
             if (screen != before || continuing != carried)
@@ -414,7 +415,7 @@ namespace
         }
 
     private:
-        enum class Screen { Home, Settings, Tools, Report, About };
+        enum class Screen { Home, Settings, Tools, Report, About, Spent };
         enum class Action { Multiplayer, Zombies, Settings, Tools, Quit, Install, Update, Report, About, Back };
         struct Entry
         {
@@ -437,6 +438,9 @@ namespace
         Env env;
         content::Found found;
         content::Pasted pasted;
+        std::vector<std::string> spent;    // disc images just installed whole, which can go
+        uint64_t spentBytes = 0;
+        bool deleteSpent = false;          // the choice lit on that page; keeping them is the first
         report::Console console;
         std::string nickname;
         const char* deed = "";
@@ -523,9 +527,17 @@ namespace
                 // The Switch 2's fixed resolution and its edge smoothing
                 // (runtime/switch/system_switch.cpp, gpu/vulkan/sharpen.cpp).
                 { "MW2_SCALE", "Resolution",
-                  "720p is the fastest. 1080p draws the game at 2560x1440 and shows it at 1920x1080, with finer shadows: "
+                  "720p is the fastest. 1080p draws the game at 2560x1440 and shows it at 1920x1080: "
                   "sharper, and much more work for the graphics chip.",
                   "Display", { { "", "720p" }, { "2", "1080p" } }, "" },
+                { "MW2_SCENE_DYNAMIC", "Dynamic resolution",
+                  "Draws the 3D scene a little smaller while the graphics chip cannot keep up, and whole again after. "
+                  "The menus and the HUD stay sharp. Off keeps every pixel, at a lower frame rate.",
+                  "Display", { { "", "On" }, { "0", "Off" } }, "" },
+                { "MW2_SHADOWS_FINE", "Multiplayer shadows",
+                  "At 1080p, Finer draws the sun's shadows in multiplayer at twice the Xbox 360's size each way, which "
+                  "costs the graphics chip several milliseconds a frame. No difference at 720p.",
+                  "Display", { { "", "Original" }, { "1", "Finer" } }, "" },
                 { "MW2_PICTURE", "Picture",
                   "Enhanced adds soft shade where surfaces meet, sharper floors and walls at a distance, and with Edge "
                   "smoothing on, finer detail and contrast. Original is the Xbox 360's.",
@@ -537,7 +549,7 @@ namespace
                   "The game's own multisampling, as on the Xbox 360. Cleaner edges, and more work for the graphics chip.",
                   "Display", { { "", "Off" }, { "0", "On (MSAA)" } }, "" },
 #else
-                // The Switch 2 has a fixed resolution, no dynamic one, and keeps
+                // The Switch 2 has its own dynamic resolution, above, and keeps
                 // the system's clocks: neither setting is its.
                 { "MW2_ADAPTIVE", "Graphics",
                   "Adaptive draws the scene a little smaller, and with fewer shadows, while the console is behind. Full "
@@ -719,8 +731,8 @@ namespace
             std::vector<Entry> all = {
                 { Action::Install, "Install your game", pasted.Any() ? "Found" : "Nothing found",
                   (pasted.Any() ? "Found: " + pasted.Words() + ". " : std::string()) + "Paste your disc image (.iso), title update 8 and the packs into " +
-                      kPasteWritten + " on the SD card, then press A here. The image is copied out, which takes some minutes, and can be deleted "
-                      "afterwards. The update and the packs are moved. A file as large as the image needs an exFAT card." },
+                      kPasteWritten + " on the SD card, then press A here. The image is copied out, which takes some minutes, and you are asked "
+                      "afterwards whether to delete it. The update and the packs are moved. A file as large as the image needs an exFAT card." },
                 { Action::Update, "Check for updates", newer.version.empty() ? "" : "Get " + newer.version,
                   newer.version.empty()
                       ? "Asks the project's page on GitHub for a newer launcher. Nothing is asked until you press A, and nothing is replaced "
@@ -854,7 +866,9 @@ namespace
             ShowProgress("Looking at what is there", 0, 0, "");
             mkdir(Folder(), 0777);
             if (const std::string error = content::Move(pasted, GameFolder(), DlcFolder()); !error.empty()) { over(kBad, error + "."); return; }
-            std::string done, gone;
+            std::string done;
+            spent.clear();
+            spentBytes = 0;
             bool any = !pasted.packages.empty() || !pasted.unpacked.empty();
             for (const std::string& path : pasted.images)
             {
@@ -891,10 +905,37 @@ namespace
                     return;
                 }
                 any = true;
-                gone += (gone.empty() ? "" : " and ") + name;
+                struct stat st{};
+                if (stat(path.c_str(), &st) == 0) spentBytes += uint64_t(st.st_size);
+                spent.push_back(path);
             }
-            over(any ? kGood : kWarn, (any ? "Installed." : "") + std::string(gone.empty() ? "" : " You can delete " + gone + " from the SD card now.") +
-                                          (done.empty() ? "" : (any ? " " : "") + done));
+            // Every file of these images is in the game's folder: ask whether they may go.
+            if (!spent.empty())
+            {
+                deleteSpent = false;
+                Go(Screen::Spent);
+            }
+            over(any ? kGood : kWarn, (any ? "Installed." : "") + std::string(any && !done.empty() ? " " : "") + done);
+        }
+
+        // The disc images that were just installed: kept, or deleted from the SD card.
+        void StepSpent(u64 down)
+        {
+            if (down & HidNpadButton_AnyUp) deleteSpent = false;
+            if (down & HidNpadButton_AnyDown) deleteSpent = true;
+            const bool keep = (down & (HidNpadButton_B | HidNpadButton_Plus)) || ((down & HidNpadButton_A) && !deleteSpent);
+            if (!keep && !(down & HidNpadButton_A)) return;
+            std::string failed;
+            if (!keep)
+                for (const std::string& path : spent)
+                    if (std::remove(path.c_str()) != 0) failed += (failed.empty() ? "" : " and ") + path.substr(path.rfind('/') + 1);
+            const bool one = spent.size() == 1;
+            spent.clear();
+            pasted = Pasted();
+            Go(Screen::Home);
+            if (keep) Say(kGood, std::string("Installed. The disc image") + (one ? "" : "s") + " stayed on the SD card. Install again to be asked again.");
+            else if (failed.empty()) Say(kGood, std::string("Installed, and the disc image") + (one ? " was" : "s were") + " deleted.");
+            else Say(kBad, failed + " could not be deleted. The game is installed; delete it on a computer.");
         }
 
         void StepSettings(u64 down)
@@ -932,6 +973,7 @@ namespace
             else if (screen == Screen::Tools) DrawTools();
             else if (screen == Screen::Report) DrawReport();
             else if (screen == Screen::About) DrawAbout();
+            else if (screen == Screen::Spent) DrawSpent();
             else DrawHome();
             if (turn >= 1 || leftBehind.pixels.empty()) return;
             // The screen before, fading out over this one.
@@ -968,9 +1010,13 @@ namespace
 
         void DrawHeader(const std::string& title, const std::string& under)
         {
-            // The port's own mark: a cut square with a bar through it.
-            draw.Shape({ { kLeft, 62 }, { kLeft + 40, 62 }, { kLeft + 52, 74 }, { kLeft + 52, 114 }, { kLeft, 114 } }, kAccent);
-            draw.Shape({ { kLeft + 12, 96 }, { kLeft + 34, 74 }, { kLeft + 40, 80 }, { kLeft + 18, 102 } }, kInk);
+            // The port's own mark, out of its icon: three bars.
+            constexpr float x = kLeft + 26, y = 88;
+            for (int i = -1; i <= 1; i++)
+            {
+                const float at = x + i * 17.3f;
+                draw.Shape({ { at - 5.6f, y - 17.4f }, { at + 5.6f, y - 23 }, { at + 5.6f, y + 17.4f }, { at - 5.6f, y + 23 } }, kAccent);
+            }
             draw.Text(Font::Title, 42, kLeft + 76, 46, title, kWhite, 1, Align::Left, 2);
             draw.Text(Font::Body, 23, kLeft + 77, 99, under, kDim);
             const std::string name = env.Get("MW2_NAME", nickname), network = env.Get("MW2_NETWORK", "none");
@@ -1256,6 +1302,30 @@ namespace
                          { code ? std::string("Send it to ") + kProjectUrl : "This is an unofficial build: please do not send its faults to the "
                                                                               "original project.", kDim } });
             DrawFooter({ { "B", "Back" } });
+        }
+
+        void DrawSpent()
+        {
+            const bool one = spent.size() == 1;
+            DrawHeader("DISC INSTALLED", one ? "The disc image is no longer needed." : "The disc images are no longer needed.");
+            Paragraphs(kLeft, 190, 1500,
+                       { { std::string("Every file of the game was copied out of ") + (one ? "the disc image" : "these disc images") +
+                               ". Do you want to delete " + (one ? "it" : "them") + " from the SD card?", kText } });
+            float y = 330;
+            for (size_t i = 0; i < spent.size() && i < 4; i++, y += 42)
+                draw.Text(Font::Strong, 28, kLeft, y, Canvas::Fit(Font::Strong, 28, kRight - kLeft, spent[i].substr(spent[i].rfind('/') + 1)), kWhite);
+            char size[48];
+            std::snprintf(size, sizeof size, "%.1f GB", double(spentBytes) / 1e9);
+            const std::string choices[] = { one ? "Keep it" : "Keep them", std::string(one ? "Delete it" : "Delete them") + ", and free " + size };
+            y = 540;
+            for (int i = 0; i < 2; i++, y += 84)
+            {
+                const bool here = deleteSpent == (i == 1);
+                if (here) Marker(kLeft, y, 900, 74);
+                draw.Text(here ? Font::Strong : Font::Body, 30, kLeft + 30, y + 17, choices[i], here ? kWhite : kText);
+            }
+            draw.Text(Font::Body, 24, kLeft, y + 12, "Deleting cannot be undone. To install again later you would copy the image to the card again.", kDim);
+            DrawFooter({ { "A", "Choose" }, { "dpad", "Move" }, { "B", "Keep" } });
         }
 
         void DrawAbout()

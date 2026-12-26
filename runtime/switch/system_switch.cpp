@@ -286,22 +286,35 @@ void horizon::ApplyDefaults()
     // the renderer's thread 3.7 ms lighter (fewer indices to convert); a
     // multiplayer match kept its rate and drew the scene larger. 2 gave 1.6 fps.
 #ifdef MW2_SWITCH2
-    // The Nintendo Switch 2: a fixed resolution, docked as well as in the
-    // hand, with no dynamic resolution. Advanced Warfare's frame is the
+    // The Nintendo Switch 2: a fixed frame, docked as well as in the hand,
+    // and the 3D scene in it drawn smaller while the graphics chip is late
+    // (below). Advanced Warfare's frame is the
     // console's 1280x720 (render_size.cpp: the title takes no other frame)
     // and the renderer draws it a whole number of times larger. By default
     // once: 720p in a 1280x720 window, which the system scales to the screen.
     // MW2_SCALE=2 (the launcher's Resolution) draws it twice as wide and tall
     // -- 2560x1440, the title's every pass -- and the presenter takes that down
-    // to a 1920x1080 window (ScreenSize). The adaptive governor and the
-    // dynamic scene are off whatever .env or the launcher says, and the scene
-    // is the console's own share of the frame.
+    // to a 1920x1080 window (ScreenSize). The adaptive governor is off
+    // whatever .env or the launcher says, and the scene is the console's own
+    // share of the frame.
+    //
+    // In that scene the chip was late at twice the size: Kino der Toten took
+    // it 18 to 20 ms where a frame has 16.7, so 48 to 55 frames a second. So
+    // it is drawn at 92 to 58% of its width while that lasts, and whole again
+    // after (renderer_scene.cpp); at 1080p down to 50% while the chip is half
+    // a frame and more behind. The HUD and the menus keep every pixel.
+    // The launcher's Dynamic resolution writes MW2_SCENE_DYNAMIC=0 for none.
     setenv("MW2_ADAPTIVE", "0", 1);
+#ifdef BO3_TITLE
+    setenv("MW2_SCENE_DYNAMIC", split::On() ? "0" : "1", split::On());
+#else
     setenv("MW2_SCENE_DYNAMIC", "0", 1);
+#endif
     unsetenv("MW2_SCENE");
     unsetenv("MW2_SCENE_SHARE");
     unsetenv("MW2_RENDER");
     setenv("MW2_SCALE", "1", 0);
+    if (std::strcmp(std::getenv("MW2_SCALE"), "1") != 0) setenv("MW2_SCENE_FLOOR", "50", 0);
     // Split screen (split.h): a player's part of the window is smaller than one 1280x720 frame,
     // and what the consoles keep for a frame is shared out among them.
     if (split::On())
@@ -331,6 +344,11 @@ void horizon::ApplyDefaults()
     // pass's detail and colour (gpu/vulkan/shaders/frame_smooth.frag), and
     // textures filtered eight ways where the title asks for two.
     const char* const picture = getenv("MW2_PICTURE");
+#ifndef BO3_TITLE_ZM
+    // A match's sun shadows at the title's own size (PassScale); the
+    // launcher's Multiplayer shadows writes 1 for twice that at 1080p.
+    setenv("MW2_SHADOWS_FINE", "0", 0);
+#endif
     if (!picture || strcmp(picture, "original") != 0)
     {
         setenv("MW2_AMBIENT", "1", 0);
@@ -340,8 +358,12 @@ void horizon::ApplyDefaults()
 #endif
 #ifdef BO3_TITLE
     // Shaders and pipelines met in test runs on a PC, built behind the menus
-    // on the first start with them.
+    // on the first start with them. The multiplayer's are a file of their own.
+#ifdef BO3_TITLE_ZM
     setenv("MW2_SHADER_MORE", home::At("cache/more.bin"), 0);
+#else
+    setenv("MW2_SHADER_MORE", home::At("cache/more-mp.bin"), 0);
+#endif
 #endif
     // The title draws its frame with no multisampling; MW2_FXAA=1 (the
     // launcher's Anti-aliasing) smooths its edges on the way to the window

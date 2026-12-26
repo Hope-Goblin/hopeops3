@@ -207,8 +207,13 @@ namespace mw2log
         va_start(arguments, format);
         const std::string& line = Line(level, format, arguments);
         va_end(arguments);
-        if (const char* suffix = Repeat(line))
-            std::fprintf(stderr, "%s%s%s\n", Stamp(), line.c_str(), suffix);
+        const char* suffix = Repeat(line);
+        if (!suffix) return;
+        std::fprintf(stderr, "%s%s%s\n", Stamp(), line.c_str(), suffix);
+#ifdef MW2_SWITCH
+        // The log is held back there (main.cpp), and an error may be the last thing said.
+        if (level == 'E') std::fflush(stderr);
+#endif
     }
 }
 #endif
@@ -221,6 +226,18 @@ namespace mw2log
 #else
 #   define MW2_LOG_AT(level, fmt, ...) mw2log::Write(level, fmt, ##__VA_ARGS__)
 #endif
+
+namespace mw2log
+{
+    // What has been logged, on the card now: for the few places a console has
+    // stopped at without a word, where the log's writer comes round too late.
+    inline void Now()
+    {
+#ifdef MW2_SWITCH
+        std::fflush(stderr);
+#endif
+    }
+}
 
 #define LOGI(fmt, ...) MW2_LOG_AT('i', fmt, ##__VA_ARGS__)
 #define LOGW(fmt, ...) MW2_LOG_AT('w', fmt, ##__VA_ARGS__)

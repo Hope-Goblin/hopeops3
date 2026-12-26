@@ -15,5 +15,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libmbedtls-dev
       - run: switch/launcher/host/build.sh /tmp/launcher
       - run: mkdir -p /tmp/pictures && HOST_OUT=/tmp/pictures HOST_SCRIPT='..s.l..s.dla..s.b.ra..s' /tmp/launcher

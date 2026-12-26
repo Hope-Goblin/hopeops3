@@ -437,6 +437,9 @@ namespace vk::renderer::detail
         // MW2_SHADOW_SCALE: the same for the surfaces the title draws its
         // shadow maps in and their copies, at least `scale` (PassScale).
         uint32_t shadowScale = 1;
+        // MW2_SHADOWS_FINE=0: Black Ops III's sun shadows at the title's size
+        // whatever `scale` is (PassScale).
+        bool fineShadows = true;
 
         // The console's command processor runs while the title builds the next
         // frame. A slot owns the command buffer it records into, the fence that
@@ -1253,6 +1256,12 @@ namespace vk::renderer::detail
     // texels fall between the source's and take in the next block's colours,
     // which is green and purple in every shadow under MW2_SCALE. It has no
     // detail to gain either: it is drawn at the title's size.
+    //
+    // Its multiplayer's sun shadows are two maps of 1024 each way, in surfaces
+    // 1040 wide (520, where a clear names them multisampled). Twice the size
+    // each way, a Switch 2 took 5 ms of a 23 ms frame for them, 2.2 of those to
+    // copy the 2048x4096 pixels to where the world reads them. They are the
+    // title's size there, unless MW2_SHADOWS_FINE=1 (State::fineShadows).
     template <class Registers>
     inline uint32_t PassScale(const Registers& r, uint32_t depthInfo, uint32_t samples)
     {
@@ -1262,6 +1271,9 @@ namespace vk::renderer::detail
             const gpu::SurfaceInfo surface{ r[gpu::RB_SURFACE_INFO] };
             const gpu::ColorInfo colour{ r[gpu::RB_COLOR_INFO] };
             if (surface.Pitch() == 80 && colour.Format() == 0) return 1;
+            if (!g.fineShadows && colour.Format() == 0 &&
+                surface.Pitch() == (surface.MsaaSamples() ? 520u : 1040u))
+                return 1;
         }
 #endif
         return PassScale(depthInfo, samples);
@@ -1490,6 +1502,9 @@ namespace vk::renderer::detail
     // blit that stretches the title's rectangle out of that part.
     bool StartScene();
     bool Stretches(VkFormat format, bool depth);
+    // Whether a depth copy is a draw here (renderer_depth_copy.cpp), which
+    // stretches, and out of a multisampled surface too.
+    bool SceneSamples();
     void DestroyDepthCopy();
     void ShadeWhereSurfacesMeet(const Target& depth, const Resolved& copy);
     void DestroyAmbient();
@@ -1507,6 +1522,10 @@ namespace vk::renderer::detail
     }
     VkImageBlit SceneBlit(const Target& from, VkImageAspectFlags aspect, VkOffset2D at, VkOffset2D into,
                           uint32_t width, uint32_t height);
+    // The same in up to four pieces: all but the edge stretched by the part's own
+    // share, so that the picture stands still when the share changes.
+    uint32_t SceneBlits(const Target& from, VkImageAspectFlags aspect, VkOffset2D at, VkOffset2D into,
+                        uint32_t width, uint32_t height, VkImageBlit (&blits)[4]);
 
     // Traditional render pass and framebuffer fallback for Vulkan 1.1 / Mali
     VkRenderPass GetRenderPass(VkFormat colourFormat, VkFormat depthFormat, VkSampleCountFlagBits samples);

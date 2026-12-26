@@ -49,7 +49,8 @@ void main()
     float radius = push.shade.x, inside = radius * radius;
     vec2 reach = min(vec2(0.5 * radius * d) / push.view.zw, vec2(0.12, 0.2));
     float closed = 0.0;
-    ivec2 size = textureSize(depth, 0);
+    // The picture is as large as the whole scene's; what is drawn of it may be less.
+    ivec2 size = min(textureSize(depth, 0), ivec2(ceil(0.5 / push.view.xy)));
     for (int i = 0; i < kTaps; i++)
     {
         float share = (float(i) + 0.5) / float(kTaps);

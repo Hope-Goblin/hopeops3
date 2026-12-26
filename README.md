@@ -4,16 +4,17 @@
 team up in Zombies with up to four players in local split screen.
 
 > [!TIP]
-> **[Download the latest release](https://github.com/Hope-Goblin/hopeops3/releases/latest)** and follow the installation instructions on that page.
-> Under **Assets**, choose the file ending in **`-SD.zip`**. **No compilation required.** The standalone `bo3-nx2.nro` only updates the launcher.
+> **[Download the 0.6.0 SD release](https://github.com/Hope-Goblin/hopeops3/releases/tag/v0.6.0)** and follow the installation instructions on that page.
+> Under **Assets**, choose the file ending in **`-SD.zip`**. The faster multiplayer of the [latest release](https://github.com/Hope-Goblin/hopeops3/releases/latest)
+> is in the game programs, which you [build from your own copy](#tutorial). The standalone `bo3-nx2.nro` only updates the launcher.
 
 1. Back up your saves before updating. Extract the ZIP to the root of your **exFAT** SD card, merging the `switch` folders if prompted. Allow about **20 GB** free during installation.
 2. Put your own **Xbox 360** disc image (USA or Europe) and the entire `4156091D` folder side by side in `/bo3-game/`. Include **Title Update 8** and **Compatibility Packs 1 and 2**. You can add any map packs you own.
-3. Hold **R** while starting an installed game to open the Homebrew Menu. Choose **Black Ops III** and press **X** to install. When you see **READY TO PLAY**, you can remove the ISO from the card.
+3. Hold **R** while starting an installed game to open the Homebrew Menu. Choose **Black Ops III** and press **X** to install. Once the disc is copied, launchers from 0.7.0 on ask whether to delete the ISO from the card.
 
 ![The launcher](docs/images/launcher.png)
 
-**Jump to:** [Which version of the game?](#which-version-of-the-game) · [Optional source build](#tutorial) ·
+**Jump to:** [Which version of the game?](#which-version-of-the-game) · [Unpack the disc yourself](#unpack-the-disc-yourself) · [Optional source build](#tutorial) ·
 [Split screen](#split-screen) · [Something went wrong](#something-went-wrong) · [Questions](#questions) ·
 [For developers](#for-developers)
 
@@ -28,7 +29,7 @@ work.
 | **Needed** | Title update | **Title update 8** (version 0.0.8.5) | `tu00000005_00000000`, 116,740,096 bytes |
 | **Needed** | Compatibility Pack 1 | the only one | `A92CACF8DF6D9DB1C32970035A6B8B63B09C2F1641`, 1.93 GB |
 | **Needed** | Compatibility Pack 2 | the only one | `4FD64D1A99FF002F54CEE0FE922808E1D2D21A5341`, 35 MB |
-| Optional | The Giant (Zombies map) | | `2CCE693B22906AC3DC61772C3A0CABCCD1DA0C8F41`, 639 MB |
+| Optional | The Giant (Zombies map). Kino der Toten needs it too | | `2CCE693B22906AC3DC61772C3A0CABCCD1DA0C8F41`, 639 MB |
 | Optional | Other map packs | | Put them in too. The game reads them, but they are less tested |
 
 The long names and sizes are from one USA/Europe console. If your packs have other names, go by their titles in the Xbox
@@ -67,9 +68,40 @@ Content\0000000000000000\4156091D\
 In PowerShell: `Get-FileHash default.xex`. Title ID `4156091D`, media ID `33B8D0AD`. The optional source build also checks these files.
 </details>
 
+## Unpack the disc yourself
+
+You do not have to: the launcher unpacks the `.iso` on the console. Doing it on your computer instead means that the
+image never goes on the SD card. The disc's files are about 4 GB, the image about 8.7 GB, and installing them only moves
+them, which is quick.
+
+7-Zip and Windows' own **Mount** do not show the game's files, because an Xbox 360 disc has a file system of its own.
+This project has a small script that reads it. It only needs [Python 3](https://www.python.org/downloads/).
+
+1. Press the green **Code** button at the top of this page, then **Download ZIP**, and unpack it.
+2. Open the unpacked folder, click its address bar, type `cmd` and press Enter.
+3. Type this with your own paths. The second one is a new folder for the files:
+
+   ```bat
+   py tools\xdvdfs.py "C:\bo3\disc.iso" "C:\bo3\disc"
+   ```
+
+   On Linux: `python3 tools/xdvdfs.py disc.iso disc`. If it stops, run the same line again: it keeps the files that are whole.
+4. Check that `default.xex` and `default_zm.xex` are directly in the new folder.
+5. Copy that folder into `bo3-game` on the SD card, beside your `4156091D` folder:
+
+   ```
+   SD card
+   └── bo3-game\
+       ├── disc\                    default.xex, default_zm.xex, many .ff and .xpak
+       └── 4156091D\                your update and packs
+   ```
+6. Start the launcher and press **X**.
+
+Do not unpack the title update or the packs. The game reads them as they are.
+
 ## Tutorial
 
-Follow the three steps at the top of this page for the [SD release](https://github.com/Hope-Goblin/hopeops3/releases/latest). The build guide below is optional.
+Follow the three steps at the top of this page for the [SD release](https://github.com/Hope-Goblin/hopeops3/releases/tag/v0.6.0). To have the newest game programs, build them as below.
 
 <details>
 <summary>Optional build from source on Windows or Linux</summary>
@@ -143,8 +175,8 @@ SD card
 1. On the Switch 2, **hold R while you start any game**. The Homebrew Menu opens. Holding R is important: without it there
    is not enough memory.
 2. Choose **Black Ops III**.
-3. Press **X** to install what is in `bo3-game`. That takes some minutes, and only happens once. You can delete the disc
-   image from the card afterwards.
+3. Press **X** to install what is in `bo3-game`. That takes some minutes, and only happens once. The launcher then asks
+   whether to delete the disc image from the card. **Keep it** is chosen until you move to **Delete it**.
 4. The bar at the bottom should say **READY TO PLAY**. If not, it shows what is missing.
 5. Choose **Multiplayer** or **Zombies**. Have fun!
 
@@ -160,6 +192,8 @@ Extract the SD ZIP again and repeat the installation steps at the top of this pa
 use your saved `out\sd` folder instead of the ZIP.
 
 Your progress is in `switch\bo3-nx2\saves` and your settings in `switch\bo3-nx2\.env`. Copy both before you wipe a card.
+Copy `switch\bo3-nx2\cache` too: it holds the shaders compiled for your console. Without it they are compiled again as
+you play, and the game loads slower until that is done.
 
 **Upgrading from before 0.6.0?** If your game is in `/bo3-nx2/` at the root of the card, it still works there.
 Back up `saves/` and `.env` in that folder. To update only the launcher, copy `bo3-nx2.nro` to `/switch/`.
@@ -190,7 +224,7 @@ The Docker and build messages apply only to the [optional source build](#tutoria
 | The build stops with `Killed` | Not enough memory. Type `set JOBS=1`, press Enter, and build again |
 | Launcher: `Still missing: …` | Paste what it names into `bo3-game` on the SD card, and press X |
 | Launcher: `Not enough memory` | Close it, then hold **R** while starting a game to open the Homebrew Menu |
-| It is slow | **Settings**: choose 720p, and turn Multisampling off |
+| It is slow | **Settings**: leave Dynamic resolution on, turn Multisampling off, then choose 720p |
 
 Still stuck? In the launcher, set **Settings > Log** to **Detailed**, make it happen again, then use **Help and tools >
 Report a problem**. Open an issue here with `report.txt`, and `bo3.log` if it is about speed. Never attach game files or
@@ -200,10 +234,10 @@ Please do not take this port's problems to the original projects: they do not ma
 
 ## Questions
 
-**Do I need to compile anything?** No. The [latest SD ZIP](https://github.com/Hope-Goblin/hopeops3/releases/latest)
-includes the launcher and game programs. You still need your [Xbox 360 disc, update and packs](#which-version-of-the-game).
+**Do I need to compile anything?** Not for 0.6.0: its [SD ZIP](https://github.com/Hope-Goblin/hopeops3/releases/tag/v0.6.0)
+includes the launcher and game programs. For newer game programs, [build them](#tutorial). You still need your [Xbox 360 disc, update and packs](#which-version-of-the-game).
 
-**How do I update?** Back up your saves and settings, then extract the latest SD ZIP to the root of the card.
+**How do I update?** Back up your saves and settings, then copy the `switch` folder of your new build's `out\sd` to the root of the card.
 Merge the folders and replace the older program files. For a launcher-only update, copy `bo3-nx2.nro` to `/switch/`
 or choose **Help and tools > Check for updates** if your launcher offers it.
 

@@ -63,6 +63,7 @@ namespace report
     // A thread of ours, so the report can say what each one took of the
     // processor in play. Called on the thread itself (crash::RegisterThread).
     void ThreadStarted(const char* name);
+    void ThreadNamed(const char* name);   // by the title, the thread that calls
     void ThreadEnded();
     // What the launcher's compile pass is to this run (shader_marker.h).
     void ShadersCompiled(std::string state);

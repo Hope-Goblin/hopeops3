@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<!-- The Homebrew Menu icon. switch/icon.jpg is this at 1024x1024, scaled to 256x256 and saved as a baseline JPEG. -->
+<rect width="1024" height="1024" fill="#121317"/>
+<polygon points="262,322 382,262 382,702 262,762" fill="#ff7a1a"/>
+<polygon points="452,322 572,262 572,702 452,762" fill="#ff7a1a"/>
+<polygon points="642,322 762,262 762,702 642,762" fill="#ff7a1a"/>
+</svg>

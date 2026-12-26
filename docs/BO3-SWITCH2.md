@@ -41,8 +41,14 @@ On recorded frames all but the one-step finish give the same picture to the bit;
 of 255 on average.
 
 Pipelines are compiled ahead, behind the menus: the ones of earlier play (`cache/shaders.bin`), a list in the source
-(`known_bo3zm.inc`, hashes only), and `cache/more.bin`, a second file in the format of the first. Both files hold the
-game's shaders, so neither can be shared.
+(`known_bo3zm.inc`, hashes only), and a second file in the format of the first: `cache/more.bin` for Zombies,
+`cache/more-mp.bin` for multiplayer. `tools/shader_list.py` makes one out of the lists several runs left. All of these
+files hold the game's shaders, so none can be shared.
+
+Where the chip is late the 3D scene is drawn in a part of its surface and stretched when the game copies it out
+(`renderer_scene.cpp`, `MW2_SCENE_DYNAMIC`): down to 58% of its width, 50% at 1080p. The picture stays where it is when
+the share changes, but for some pixels at the right and bottom edge, which are stretched a little more
+(`scene_share::CutNearEdge`). The HUD and the menus keep every pixel.
 
 The Enhanced picture is added on top (`MW2_PICTURE`, [SETTINGS.md](SETTINGS.md)). `renderer_ambient.cpp` works out how
 closed in each point is from the depth the game copies out after its solid things are drawn, at half the scene's size, and
@@ -51,6 +57,14 @@ has already read. Neither needs anything of the game's but that depth, and neith
 DLSS here, whose library is not open to homebrew.
 
 With the log on, `bo3.log` has a table of the chip's time for each part of the picture.
+
+## The profile
+
+The recompiled code is some 40 MB, most of which a match never runs. If `switch/profile/bo3.profdata` (multiplayer) or
+`switch/profile/bo3zm.profdata` (Zombies) exists, clang 20 compiles that program's code by it: what play runs lies
+together, and its branches fall the way they mostly go. It is a profile of `-fprofile-generate -mllvm
+-disable-preinline`, taken from a build of the same `ppc_bo3` code for a PC, with `llvm-profdata merge`. No profile is
+part of this repository; without one the code is compiled as before.
 
 ## Converted maps
 
