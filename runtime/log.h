@@ -207,8 +207,13 @@ namespace mw2log
         va_start(arguments, format);
         const std::string& line = Line(level, format, arguments);
         va_end(arguments);
-        if (const char* suffix = Repeat(line))
-            std::fprintf(stderr, "%s%s%s\n", Stamp(), line.c_str(), suffix);
+        const char* suffix = Repeat(line);
+        if (!suffix) return;
+        std::fprintf(stderr, "%s%s%s\n", Stamp(), line.c_str(), suffix);
+#ifdef MW2_SWITCH
+        // The log is held back there (main.cpp), and an error may be the last thing said.
+        if (level == 'E') std::fflush(stderr);
+#endif
     }
 }
 #endif

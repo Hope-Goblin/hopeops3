@@ -57,6 +57,7 @@ namespace
     // In the game's folder (home.h), worked out by crash::Install: a fault
     // handler only reads them.
     const char* CrashFile() { static const char* const path = home::At("crash.txt"); return path; }
+    const char* MarkFile() { static const char* const path = home::At("crash-first.txt"); return path; }
     const char* ExitFile() { static const char* const path = home::At("exit.txt"); return path; }
     const char* ProfileFile() { static const char* const path = home::At("profile.txt"); return path; }
 
@@ -401,6 +402,41 @@ namespace
         if (g_report) { std::fclose(g_report); g_report = nullptr; }
     }
 
+    // The fault in one line, before anything else is tried: straight to the SD
+    // card through the file service, with no stdio, no heap and no lock of
+    // ours. Report() needs all three, and a thread that faulted holding one
+    // would leave nothing at all.
+    void Mark(uint32_t type, const ThreadExceptionFrameA64& frame, const uint64_t* saved)
+    {
+        static char text[1024];
+        int size = std::snprintf(text, sizeof text,
+                                 "%s type %x esr %08x far %016lx pc %lx (aw+%lx) lr %lx (aw+%lx) sp %lx thread %s\n",
+                                 Kind(type, frame.esr), type, frame.esr, (unsigned long)frame.far,
+                                 (unsigned long)frame.elr_el1, (unsigned long)Program(frame.elr_el1),
+                                 (unsigned long)frame.lr, (unsigned long)Program(frame.lr), (unsigned long)frame.sp,
+                                 t_name ? t_name : "?");
+        uintptr_t fp = saved[29 - 9];
+        for (int depth = 0; depth < 24 && size < int(sizeof text) - 24 && Readable(fp); depth++)
+        {
+            const auto* record = reinterpret_cast<const uintptr_t*>(fp);
+            size += std::snprintf(text + size, sizeof text - size, "aw+%lx\n", (unsigned long)Program(record[1]));
+            if (record[0] <= fp) break;
+            fp = record[0];
+        }
+        size = std::min(size, int(sizeof text) - 1);
+        const char* path = std::strchr(MarkFile(), '/');
+        FsFileSystem* const card = fsdevGetDeviceFileSystem("sdmc");
+        if (!card || !path) return;
+        static char name[FS_MAX_PATH];
+        std::snprintf(name, sizeof name, "%s", path);
+        fsFsDeleteFile(card, name);
+        fsFsCreateFile(card, name, 0, 0);
+        FsFile file;
+        if (R_FAILED(fsFsOpenFile(card, name, FsOpenMode_Write | FsOpenMode_Append, &file))) return;
+        fsFileWrite(&file, 0, text, u64(size), FsWriteOption_Flush);
+        fsFileClose(&file);
+    }
+
     void Watchdog(unsigned seconds)
     {
         std::this_thread::sleep_for(std::chrono::seconds(seconds));
@@ -423,6 +459,7 @@ extern "C" bool aw_nx_exception(uint32_t type, ThreadExceptionFrameA64* frame, c
         guest::CommitOnTouch(reinterpret_cast<const void*>(frame->far)))
         return true;
 
+    Mark(type, *frame, saved);
     Report(type, *frame, saved);
     crash::OnFault();
     return false;
@@ -431,6 +468,7 @@ extern "C" bool aw_nx_exception(uint32_t type, ThreadExceptionFrameA64* frame, c
 void crash::Install()
 {
     CrashFile();
+    MarkFile();
     ExitFile();
     ProfileFile();
     if (const unsigned seconds = unsigned(diag::Number("MW2_WATCHDOG")))
