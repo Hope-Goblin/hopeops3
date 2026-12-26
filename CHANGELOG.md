@@ -5,6 +5,7 @@
 - After the disc is copied out of its image, the launcher asks whether to delete the image from the SD card. Nothing is
   deleted unless you choose it, and only an image that was copied whole is offered.
 - README: how to unpack the disc on a computer.
+- A new icon, three towers before a blood moon, in the Homebrew Menu and at the top of the launcher.
 
 ## 0.6.0
 

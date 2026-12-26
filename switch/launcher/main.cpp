@@ -1002,9 +1002,14 @@ namespace
 
         void DrawHeader(const std::string& title, const std::string& under)
         {
-            // The port's own mark: a cut square with a bar through it.
-            draw.Shape({ { kLeft, 62 }, { kLeft + 40, 62 }, { kLeft + 52, 74 }, { kLeft + 52, 114 }, { kLeft, 114 } }, kAccent);
-            draw.Shape({ { kLeft + 12, 96 }, { kLeft + 34, 74 }, { kLeft + 40, 80 }, { kLeft + 18, 102 } }, kInk);
+            // The port's own mark, out of its icon: three towers before the moon.
+            constexpr float x = kLeft + 26, y = 88;
+            draw.Disc(x, y, 26, kAccent);
+            for (int i = -1; i <= 1; i++)
+            {
+                const float at = x + i * 10, tall = i ? 12.5f : 18;
+                draw.Shape({ { at - 3, y - tall + 2 }, { at + 3, y - tall }, { at + 3, y + tall - 2 }, { at - 3, y + tall } }, kInk);
+            }
             draw.Text(Font::Title, 42, kLeft + 76, 46, title, kWhite, 1, Align::Left, 2);
             draw.Text(Font::Body, 23, kLeft + 77, 99, under, kDim);
             const std::string name = env.Get("MW2_NAME", nickname), network = env.Get("MW2_NETWORK", "none");
