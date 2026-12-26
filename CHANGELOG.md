@@ -7,6 +7,13 @@
 - README: how to unpack the disc on a computer.
 - The shaders compiled at the first start are saved at once. Before, a game closed in its first two minutes compiled them
   all again at the next start, about 30 seconds of black screen.
+- Dynamic resolution: where the graphics chip is late, the 3D scene is drawn smaller for as long as it is, at 720p and
+  at 1080p, with Multisampling or without. The HUD and the menus keep their size. On by default; **Settings** turns it
+  off. Split screen is as it was.
+- Multiplayer has shaders of its own to prepare before a map (`cache/more-mp.bin`), and no list keeps one twice.
+- The game's render thread sleeps while it waits for the graphics chip, where it held a processor core before.
+- The game's recompiled code can be compiled by a profile of real matches (docs/BO3-SWITCH2.md, "The profile").
+- The log says every ten seconds how much of a processor core each thread took (`MW2_REPORT_SECONDS=1`).
 - A new icon, three plain bars, in the Homebrew Menu and at the top of the launcher.
 
 ## 0.6.0

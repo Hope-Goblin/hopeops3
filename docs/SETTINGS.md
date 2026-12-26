@@ -14,6 +14,7 @@ Lines the launcher does not know stay as they are, so the ones under "By hand" c
 | Zombies players | `MW2_SPLIT` | none: one; `2`, `3`, `4`: split screen, with `bin/bo3zm2.nro` or `bin/bo3zm4.nro`. A line beginning `P2_`, `P3_` or `P4_` is that player's alone (`P2_MW2_NAME=Ana`) |
 | Picture | `MW2_PICTURE` | none: enhanced; `original` |
 | Edge smoothing | `MW2_FXAA` | `1` |
+| Dynamic resolution | `MW2_SCENE_DYNAMIC` | none: the 3D scene is drawn smaller while the graphics chip is late; `0`: always whole |
 | Multisampling | `MW2_NO_MSAA` | none: off; `0`: on |
 | Frame rate limit | `MW2_FPS_LIMIT` | `60`, `30` |
 | Frame rate counter | `MW2_SHOW_FPS` | `1` |

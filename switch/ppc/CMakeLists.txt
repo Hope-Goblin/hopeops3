@@ -51,6 +51,19 @@ target_compile_definitions(ppc_recomp PRIVATE ${TITLE_DEFINITIONS})
 target_compile_options(ppc_recomp PRIVATE -w -fwrapv
     -include "${AW_ROOT}/runtime/mmio_hook.h")
 set_target_properties(ppc_recomp PROPERTIES OUTPUT_NAME "ppc_${AW_NX_TITLE}")
+# How often each part of the code ran in matches played in a test build: counts,
+# by function, and nothing of the game's own. With them clang puts what play runs
+# together and keeps what it never does out of its way, which matters in 40 MB of
+# code (docs/BO3-SWITCH2.md, "The profile"). Without the file: as before.
+set(AW_NX_PROFILE "${CMAKE_CURRENT_SOURCE_DIR}/../profile/${AW_NX_TITLE}.profdata" CACHE FILEPATH "clang's profile of the recompiled code")
+if(EXISTS "${AW_NX_PROFILE}")
+    message(STATUS "The recompiled code is compiled by its profile: ${AW_NX_PROFILE}")
+    target_compile_options(ppc_recomp PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fprofile-use=${AW_NX_PROFILE}>
+        "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-mllvm -disable-preinline>"
+        # What the matches never ran is not made small and slow for it: another map runs other code.
+        "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-mllvm -pgso=false>")
+    set_source_files_properties(${PPC_SOURCES} PROPERTIES OBJECT_DEPENDS "${AW_NX_PROFILE}")
+endif()
 
 # awmp17 makes its executable from the disc's and the title update's patch at
 # every start (runtime/install/install.cpp), with XenonRecomp's patcher. It is

@@ -19,12 +19,12 @@ namespace vk::renderer::detail
     {
         // A set is written again only when the frame that used it is done: more
         // sets than the frames in flight make copies.
-        constexpr uint32_t kSets = 96, kMostInAFrame = 16;
+        constexpr uint32_t kSets = 96, kMostInAFrame = 16, kMostOfScene = 28;
         struct Copier
         {
             VkDescriptorSetLayout setLayout = VK_NULL_HANDLE;
             VkPipelineLayout layout = VK_NULL_HANDLE;
-            VkPipeline pipeline = VK_NULL_HANDLE;
+            VkPipeline pipeline = VK_NULL_HANDLE, ofSamples = VK_NULL_HANDLE;   // out of a multisampled surface
             VkFormat format = VK_FORMAT_UNDEFINED;
             VkSampler sampler = VK_NULL_HANDLE;
             VkDescriptorPool pool = VK_NULL_HANDLE;
@@ -45,6 +45,8 @@ namespace vk::renderer::detail
             return module;
         }
 
+        bool MakePipeline(VkFormat format, const uint32_t* words, size_t bytes, VkPipeline& pipeline);
+
         bool Make(VkFormat format)
         {
             VkDescriptorSetLayoutBinding binding{};
@@ -55,7 +57,7 @@ namespace vk::renderer::detail
             setInfo.bindingCount = 1;
             setInfo.pBindings = &binding;
             if (vkCreateDescriptorSetLayout(g.device, &setInfo, nullptr, &d.setLayout) != VK_SUCCESS) return false;
-            const VkPushConstantRange range{ VK_SHADER_STAGE_FRAGMENT_BIT, 0, 2 * sizeof(int32_t) };
+            const VkPushConstantRange range{ VK_SHADER_STAGE_FRAGMENT_BIT, 0, 4 * sizeof(float) };
             VkPipelineLayoutCreateInfo layoutInfo{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
             layoutInfo.setLayoutCount = 1;
             layoutInfo.pSetLayouts = &d.setLayout;
@@ -79,9 +81,14 @@ namespace vk::renderer::detail
             allocate.descriptorSetCount = kSets;
             allocate.pSetLayouts = layouts;
             if (vkAllocateDescriptorSets(g.device, &allocate, d.sets) != VK_SUCCESS) return false;
+            d.format = format;
+            return MakePipeline(format, kDepthCopyFragment, sizeof kDepthCopyFragment, d.pipeline);
+        }
 
+        bool MakePipeline(VkFormat format, const uint32_t* words, size_t bytes, VkPipeline& pipeline)
+        {
             const VkShaderModule vertex = Module(kSharpenVertex, sizeof kSharpenVertex);
-            const VkShaderModule fragment = Module(kDepthCopyFragment, sizeof kDepthCopyFragment);
+            const VkShaderModule fragment = Module(words, bytes);
             VkPipelineShaderStageCreateInfo stages[2]{};
             stages[0].sType = stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
             stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
@@ -124,17 +131,22 @@ namespace vk::renderer::detail
             info.pDynamicState = &dynamic;
             info.layout = d.layout;
             const bool made = vertex && fragment &&
-                vkCreateGraphicsPipelines(g.device, VK_NULL_HANDLE, 1, &info, nullptr, &d.pipeline) == VK_SUCCESS;
+                vkCreateGraphicsPipelines(g.device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline) == VK_SUCCESS;
             if (vertex) vkDestroyShaderModule(g.device, vertex, nullptr);
             if (fragment) vkDestroyShaderModule(g.device, fragment, nullptr);
-            if (!made) d.pipeline = VK_NULL_HANDLE;
-            d.format = format;
+            if (!made) pipeline = VK_NULL_HANDLE;
             return made;
         }
     }
 
+    bool SceneSamples()
+    {
+        return g.copyDrawn && !vk::pipeline::LegacyMode() && dispatch.beginRendering && dispatch.endRendering;
+    }
+
     void DestroyDepthCopy()
     {
+        if (d.ofSamples) vkDestroyPipeline(g.device, d.ofSamples, nullptr);
         if (d.pipeline) vkDestroyPipeline(g.device, d.pipeline, nullptr);
         if (d.pool) vkDestroyDescriptorPool(g.device, d.pool, nullptr);
         if (d.sampler) vkDestroySampler(g.device, d.sampler, nullptr);
@@ -145,12 +157,15 @@ namespace vk::renderer::detail
 
     // `rows` rows of `source`, `across` wide, from `at`, to (toX, toY) of `into`,
     // which goes from `before` to be read by shaders. In the title's units.
+    // A scene drawn smaller than its surface (renderer_scene.cpp) is stretched
+    // over them, each pixel the nearest one's depth; a multisampled one too, of
+    // whose samples it is the first, as a resolve's is.
     // False with nothing recorded where it has to be a copy after all.
     bool DrawDepthCopy(Target& source, VkOffset2D at, Resolved& into, uint32_t toX, uint32_t toY, uint32_t across, uint32_t rows,
                        VkImageLayout before)
     {
-        if (!g.copyDrawn || d.failed || !into.attachmentView || source.samples != VK_SAMPLE_COUNT_1_BIT ||
-            source.format != into.format || vk::pipeline::LegacyMode() || !dispatch.beginRendering || !dispatch.endRendering)
+        const bool smaller = DrawnSmaller(source), sampled = source.samples != VK_SAMPLE_COUNT_1_BIT;
+        if (!g.copyDrawn || d.failed || !into.attachmentView || (sampled && !smaller) || source.format != into.format || vk::pipeline::LegacyMode() || !dispatch.beginRendering || !dispatch.endRendering)
             return false;
         if (!d.pipeline && !Make(source.format))
         {
@@ -160,7 +175,11 @@ namespace vk::renderer::detail
         }
         if (d.format != source.format) return false;
         if (d.frame != g.frames) { d.frame = g.frames; d.inFrame = 0; }
-        if (d.inFrame++ >= kMostInAFrame) return false;
+        if (d.inFrame >= (smaller ? kMostOfScene : kMostInAFrame)) return false;
+        if (sampled && !d.ofSamples &&
+            !MakePipeline(source.format, kDepthCopySamplesFragment, sizeof kDepthCopySamplesFragment, d.ofSamples))
+            return false;
+        d.inFrame++;
         if (!source.depthView)
         {
             VkImageViewCreateInfo view{ VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
@@ -177,11 +196,22 @@ namespace vk::renderer::detail
         const VkDescriptorSet set = d.sets[d.next++ % kSets];
         const int32_t scale = int32_t(source.scale);
         const VkRect2D area{ { int32_t(toX) * scale, int32_t(toY) * scale }, { across * source.scale, rows * source.scale } };
-        struct { int32_t x, y; } const from{ at.x * scale - area.offset.x, at.y * scale - area.offset.y };
+        // The first pixel read and how far the next is.
+        struct { float x, y, acrossStep, downStep; } from{ float(at.x * scale - area.offset.x),
+                                                           float(at.y * scale - area.offset.y), 1.0f, 1.0f };
+        if (smaller)
+        {
+            // By the part's own share, which the scene's viewports are taken to it by:
+            // no filter reads past the texel, so nothing is left off at the edge.
+            from.acrossStep = float(source.drawnWidth) / float(g.scene.width);
+            from.downStep = float(source.drawnHeight) / float(g.scene.height);
+            from.x = float(at.x * scale) * from.acrossStep - float(area.offset.x) * from.acrossStep;
+            from.y = float(at.y * scale) * from.downStep - float(area.offset.y) * from.downStep;
+        }
         const VkPipelineLayout pipelineLayout = static_cast<VkPipelineLayout>(vk::pipeline::Layout());
         const VkDescriptorSet textures = static_cast<VkDescriptorSet>(vk::textures::Set()), memory = g.slots[g.slot].memorySet;
         const uint32_t dynamicOffsets = DynamicOffsets();
-        Record([=, device = g.device, layout = d.layout, pipeline = d.pipeline, sampler = d.sampler, view = source.depthView,
+        Record([=, device = g.device, layout = d.layout, pipeline = sampled ? d.ofSamples : d.pipeline, sampler = d.sampler, view = source.depthView,
                 image = source.image, target = into.image, targetView = into.attachmentView](VkCommandBuffer command) {
             const VkDescriptorImageInfo read{ sampler, view, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL };
             VkWriteDescriptorSet write{ VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };

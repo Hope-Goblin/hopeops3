@@ -16,6 +16,7 @@
 
 #include "../guest.h"
 #include "../log.h"
+#include "../report.h"
 #include "kernel.h"
 
 #include <cstdio>
@@ -58,6 +59,7 @@ PPC_FUNC(__imp__RtlRaiseException)
             pthread_setname_np(pthread_self(), name.substr(0, 15).c_str());   // 15 chars + NUL
 #endif
             LOGI("thread named \"%s\"", name.c_str());
+            report::ThreadNamed(name.c_str());
         }
         else
         {

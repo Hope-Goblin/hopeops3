@@ -530,6 +530,10 @@ namespace
                   "720p is the fastest. 1080p draws the game at 2560x1440 and shows it at 1920x1080, with finer shadows: "
                   "sharper, and much more work for the graphics chip.",
                   "Display", { { "", "720p" }, { "2", "1080p" } }, "" },
+                { "MW2_SCENE_DYNAMIC", "Dynamic resolution",
+                  "Draws the 3D scene a little smaller while the graphics chip cannot keep up, and whole again after. "
+                  "The menus and the HUD stay sharp. Off keeps every pixel, at a lower frame rate.",
+                  "Display", { { "", "On" }, { "0", "Off" } }, "" },
                 { "MW2_PICTURE", "Picture",
                   "Enhanced adds soft shade where surfaces meet, sharper floors and walls at a distance, and with Edge "
                   "smoothing on, finer detail and contrast. Original is the Xbox 360's.",
@@ -541,7 +545,7 @@ namespace
                   "The game's own multisampling, as on the Xbox 360. Cleaner edges, and more work for the graphics chip.",
                   "Display", { { "", "Off" }, { "0", "On (MSAA)" } }, "" },
 #else
-                // The Switch 2 has a fixed resolution, no dynamic one, and keeps
+                // The Switch 2 has its own dynamic resolution, above, and keeps
                 // the system's clocks: neither setting is its.
                 { "MW2_ADAPTIVE", "Graphics",
                   "Adaptive draws the scene a little smaller, and with fewer shadows, while the console is behind. Full "

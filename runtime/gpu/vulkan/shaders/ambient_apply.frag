@@ -8,12 +8,13 @@ layout(set = 0, binding = 1) uniform sampler2D depth;
 layout(push_constant) uniform Push
 {
     vec4 size;      // one over the shade's size; depths over z are the hands'; w: show the shade alone
+    vec2 stretch;   // the depth's pixels to one of the scene's (ambient_depth.frag)
 } push;
 layout(location = 0) out vec4 colour;
 
 void main()
 {
-    float d = texelFetch(depth, ivec2(gl_FragCoord.xy), 0).r;
+    float d = texelFetch(depth, ivec2(gl_FragCoord.xy * push.stretch), 0).r;
     if (d <= 0.0 || d > push.size.z) { if (push.size.w > 0.5) { colour = vec4(vec3(0.06), 1.0); return; } discard; }
     // Four gathers cover the four by four.
     vec2 at = gl_FragCoord.xy * 0.5 * push.size.xy;

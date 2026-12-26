@@ -677,7 +677,8 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
         // would lose what the frame's earlier resolves put there. A copy
         // landing further down, or into such an image, goes through the
         // surface's twin.
-        const bool direct = from->samples != VK_SAMPLE_COUNT_1_BIT && row == 0 &&
+        // Nor one drawn smaller, which has to be stretched.
+        const bool direct = from->samples != VK_SAMPLE_COUNT_1_BIT && row == 0 && !DrawnSmaller(*from) &&
                             (firstThisFrame || into.attachmentView);
         // Drawn into, too, where a copy is a draw (DrawDepthCopy).
         const bool drawn = g.copyDrawn && (firstThisFrame || into.attachmentView);
@@ -702,7 +703,7 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
         // row `toY` of the copy, which is left for the shaders to read.
         const auto copyOut = [&](Target& source, VkOffset2D at, uint32_t toY, uint32_t across, uint32_t rows,
                                  VkImageLayout layout) {
-            if (!DrawnSmaller(source) && DrawDepthCopy(source, at, into, destX, toY, across, rows, layout)) return true;
+            if (DrawDepthCopy(source, at, into, destX, toY, across, rows, layout)) return true;
             VkImage fromImage = BeginReadingDepth(source, at, across, rows);
             if (!fromImage) return false;
             // Layouts change for both aspects together.
@@ -717,11 +718,12 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
             const VkImage intoImage = into.image;
             if (DrawnSmaller(source))
             {
-                const VkImageBlit blit = SceneBlit(source, VK_IMAGE_ASPECT_DEPTH_BIT, at,
-                                                   { int32_t(destX), int32_t(toY) }, across, rows);
+                struct { VkImageBlit of[4]; uint32_t count; } blits;
+                blits.count = SceneBlits(source, VK_IMAGE_ASPECT_DEPTH_BIT, at, { int32_t(destX), int32_t(toY) }, across,
+                                         rows, blits.of);
                 Record([=](VkCommandBuffer command) {
-                    vkCmdBlitImage(command, fromImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                                   intoImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
+                    vkCmdBlitImage(command, fromImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, intoImage,
+                                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, blits.count, blits.of, VK_FILTER_NEAREST);
                 });
             }
             else
@@ -892,11 +894,21 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
     // sits, so a multisampled surface is resolved straight into it, and a
     // single-sampled one copied.
     const VkOffset2D at{ int32_t(destX), int32_t(destY) };
-    if (source->samples != VK_SAMPLE_COUNT_1_BIT)
+    if (source->samples != VK_SAMPLE_COUNT_1_BIT && !DrawnSmaller(*source))
         ResolveColourInto(*source, at, width, height, into.image);
     else
     {
-        const VkImage sourceImage = BeginReadingColour(*source, at, width, height);
+        // Of a multisampled scene drawn smaller, the part is averaged into the
+        // surface's twin first: what the rectangle covers of it.
+        VkOffset2D readAt = at;
+        uint32_t readWidth = width, readHeight = height;
+        if (source->samples != VK_SAMPLE_COUNT_1_BIT)
+        {
+            readAt = { 0, 0 };
+            readWidth = std::min(source->width, (destX + width) * source->drawnWidth / g.scene.width + 2);
+            readHeight = std::min(source->height, (destY + height) * source->drawnHeight / g.scene.height + 2);
+        }
+        const VkImage sourceImage = BeginReadingColour(*source, readAt, readWidth, readHeight);
         const VkImage intoImage = into.image;
         if (across * down > 1)
         {
@@ -927,10 +939,11 @@ void vk::renderer::Resolve(const gpu::RegisterFile& r)
         {
             // The part of the scene this frame drew, over the rectangle the
             // title names (renderer_scene.cpp).
-            const VkImageBlit blit = SceneBlit(*source, VK_IMAGE_ASPECT_COLOR_BIT, at, at, width, height);
+            struct { VkImageBlit of[4]; uint32_t count; } blits;
+            blits.count = SceneBlits(*source, VK_IMAGE_ASPECT_COLOR_BIT, at, at, width, height, blits.of);
             Record([=](VkCommandBuffer command) {
                 vkCmdBlitImage(command, sourceImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                               intoImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+                               intoImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, blits.count, blits.of, VK_FILTER_LINEAR);
             });
         }
         else

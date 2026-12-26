@@ -4424,12 +4424,16 @@
 // still pending (997). Black Ops has three: the query's (sub_82591630),
 // the pending call's (sub_823C0B00) and the retry of a compare-and-swap in
 // its job system (sub_82543920). Where the sleep is 0 a Sleep(0) is the
-// plain yield it always was, whatever this says. Black Ops III is not
-// among them: its yields sleep on every phone, and what its Sleep(0) loops
-// are has not been read.
+// plain yield it always was, whatever this says. Black Ops III has
+// five, the same in both executables (the multiplayer's addresses): the
+// occlusion query's (sub_82484348), which is 98% of a core for the back end
+// in a match whose frames wait for the chip; the server's wait for its next
+// frame (sub_8267F438); the poll of an event between jobs (sub_826B4200); a
+// wait for a flag (sub_822FFD10); and the retry of a compare-and-swap in the
+// job system (sub_82144E18).
 #if defined(BO2_TITLE)
 #define T_SLEEP0_YIELDS        0
-#elif defined(BO1_TITLE) || defined(COD4_TITLE)
+#elif defined(BO1_TITLE) || defined(COD4_TITLE) || defined(BO3_TITLE)
 #define T_SLEEP0_YIELDS        1
 #else
 #define T_SLEEP0_YIELDS        0

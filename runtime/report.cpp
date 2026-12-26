@@ -88,6 +88,7 @@ namespace
         uintptr_t clock = 0;
         uint32_t id = 0;
         uint64_t last = 0, inPlay = 0;
+        uint64_t saidInPlay = 0;   // `inPlay` as the log last had it (SayThreads)
         // Ready to run and not running: the threads outnumbering the cores
         // they may run on shows here and nowhere else.
         uint64_t lastReady = 0, readyInPlay = 0;
@@ -164,6 +165,39 @@ namespace
         m.mostCommitted = std::max(m.mostCommitted, memory.committed);
     }
 
+    // The busiest threads every ten seconds of play, each in % of a core: a run
+    // that is ended from the console's menu has no report at its end, and a
+    // frame that waits for the title's own threads shows nowhere else.
+    void SayThreads(std::chrono::steady_clock::duration since)
+    {
+        static std::chrono::steady_clock::duration played{};
+        played += since;
+        if (played < std::chrono::seconds(10)) return;
+        const double nanoseconds = double(std::chrono::duration_cast<std::chrono::nanoseconds>(played).count());
+        played = {};
+        std::vector<std::pair<double, std::string>> busiest;
+        double all = 0;
+        {
+            std::lock_guard lock(g_threadsLock);
+            for (Thread& thread : g_threads)
+            {
+                const double share = 100.0 * double(thread.inPlay - thread.saidInPlay) / nanoseconds;
+                thread.saidInPlay = thread.inPlay;
+                all += share;
+                if (share >= 1.0) busiest.emplace_back(share, thread.name);
+            }
+        }
+        std::sort(busiest.rbegin(), busiest.rend());
+        std::string line;
+        for (size_t i = 0; i < busiest.size() && i < 14; i++)
+        {
+            char one[96];
+            std::snprintf(one, sizeof one, "%s%s %.0f", i ? ", " : "", busiest[i].second.c_str(), busiest[i].first);
+            line += one;
+        }
+        if (!line.empty()) LOGI("report: threads, %% of a core: %s; %.0f in all", line.c_str(), all);
+    }
+
     std::string Gigabytes(uint64_t bytes)
     {
         char text[32];
@@ -183,6 +217,13 @@ void report::ThreadStarted(const char* name)
     thread.clock = platform::ThreadClock();
     thread.id = platform::ThreadId();
     t_thread = &thread;
+}
+
+void report::ThreadNamed(const char* name)
+{
+    if (!t_thread || !name || !*name) return;
+    std::lock_guard lock(g_threadsLock);
+    t_thread->name = name;
 }
 
 void report::ThreadEnded()
@@ -278,6 +319,7 @@ void report::Frame(bool world)
     {
         const bool play = m.started && m.allPlay;
         Sample(play, now - m.sampled);
+        if (play && env::Flag("MW2_REPORT_SECONDS")) SayThreads(now - m.sampled);
         // How long the second's frames took to the window and the screen.
         double lateMs[kLatenessCount]{};
         for (size_t of = 0; of < kLatenessCount; of++)

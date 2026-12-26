@@ -19,6 +19,8 @@ config/*_switch_tables.toml
 *.stream
 *.img
 more.bin
+more-mp.bin
+/switch/profile/
 shaders.bin
 *.vkcache
 *.vkcache.index

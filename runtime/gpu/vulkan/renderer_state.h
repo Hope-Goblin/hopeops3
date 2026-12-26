@@ -1490,6 +1490,9 @@ namespace vk::renderer::detail
     // blit that stretches the title's rectangle out of that part.
     bool StartScene();
     bool Stretches(VkFormat format, bool depth);
+    // Whether a depth copy is a draw here (renderer_depth_copy.cpp), which
+    // stretches, and out of a multisampled surface too.
+    bool SceneSamples();
     void DestroyDepthCopy();
     void ShadeWhereSurfacesMeet(const Target& depth, const Resolved& copy);
     void DestroyAmbient();
@@ -1507,6 +1510,10 @@ namespace vk::renderer::detail
     }
     VkImageBlit SceneBlit(const Target& from, VkImageAspectFlags aspect, VkOffset2D at, VkOffset2D into,
                           uint32_t width, uint32_t height);
+    // The same in up to four pieces: all but the edge stretched by the part's own
+    // share, so that the picture stands still when the share changes.
+    uint32_t SceneBlits(const Target& from, VkImageAspectFlags aspect, VkOffset2D at, VkOffset2D into,
+                        uint32_t width, uint32_t height, VkImageBlit (&blits)[4]);
 
     // Traditional render pass and framebuffer fallback for Vulkan 1.1 / Mali
     VkRenderPass GetRenderPass(VkFormat colourFormat, VkFormat depthFormat, VkSampleCountFlagBits samples);
