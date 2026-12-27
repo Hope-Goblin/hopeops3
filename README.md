@@ -4,13 +4,28 @@
 team up in Zombies with up to four players in local split screen.
 
 > [!TIP]
-> **[Download the 0.6.0 SD release](https://github.com/Hope-Goblin/hopeops3/releases/tag/v0.6.0)** and follow the installation instructions on that page.
-> Under **Assets**, choose the file ending in **`-SD.zip`**. The faster multiplayer of the [latest release](https://github.com/Hope-Goblin/hopeops3/releases/latest)
-> is in the game programs, which you [build from your own copy](#tutorial). The standalone `bo3-nx2.nro` only updates the launcher.
+> **[Open the latest release](https://github.com/Hope-Goblin/hopeops3/releases/latest)** and download **`hopeops3-0.7.0-SD.zip`** under **Assets**.
+> The SD ZIP includes the launcher and all four game programs. **No compilation required.** The standalone `bo3-nx2.nro` only updates the launcher.
 
-1. Back up your saves before updating. Extract the ZIP to the root of your **exFAT** SD card, merging the `switch` folders if prompted. Allow about **20 GB** free during installation.
-2. Put your own **Xbox 360** disc image (USA or Europe) and the entire `4156091D` folder side by side in `/bo3-game/`. Include **Title Update 8** and **Compatibility Packs 1 and 2**. You can add any map packs you own.
-3. Hold **R** while starting an installed game to open the Homebrew Menu. Choose **Black Ops III** and press **X** to install. Once the disc is copied, launchers from 0.7.0 on ask whether to delete the ISO from the card.
+## Install from the SD ZIP
+
+Allow about **20 GB free** on an exFAT SD card. If you're updating, [back up your saves and settings](#a-clean-sd-card-later) first.
+
+1. **Extract the SD ZIP to the root of the card.** You should see `/switch/` and `/bo3-game/` side by side. Merge the `switch` folders if prompted.
+2. **Copy your own Xbox 360 disc image** (USA or Europe) **and the entire `4156091D` folder into `/bo3-game/`**, next to `GAME FILES GO HERE.txt`. Keep the folder structure shown below.
+3. **Hold R** while starting an installed game to open the Homebrew Menu. Choose **Black Ops III** and press **X** to install. Once the disc is copied, you can keep the ISO or remove it from the card.
+4. When the launcher says **READY TO PLAY**, choose **Multiplayer** or **Zombies**.
+
+### Which folder do I use?
+
+| Path on the SD card before installation | What goes there |
+| --- | --- |
+| `/bo3-game/disc.iso` | Your Black Ops III disc image. The filename can vary. |
+| `/bo3-game/4156091D/000B0000/` | **Title Update 8** |
+| `/bo3-game/4156091D/00000002/` | **Compatibility Packs 1 and 2** and any optional map packs you own |
+| `/switch/` | The SD ZIP puts `bo3-nx2.nro` and the `bo3-nx2/` folder here. Leave them as extracted. |
+
+The installer moves the update and packs into place. Keep a backup of your original files. If you already have an [unpacked disc](#unpack-the-disc-yourself), you can use its folder in place of the ISO.
 
 ![The launcher](docs/images/launcher.png)
 
@@ -99,9 +114,11 @@ This project has a small script that reads it. It only needs [Python 3](https://
 
 Do not unpack the title update or the packs. The game reads them as they are.
 
-## Tutorial
+<a id="tutorial"></a>
 
-Follow the three steps at the top of this page for the [SD release](https://github.com/Hope-Goblin/hopeops3/releases/tag/v0.6.0). To have the newest game programs, build them as below.
+## Optional source build
+
+The [SD ZIP](#install-from-the-sd-zip) is ready to play with your own game files. Expand this section only if you want to build the port yourself.
 
 <details>
 <summary>Optional build from source on Windows or Linux</summary>
@@ -217,12 +234,13 @@ The Docker and build messages apply only to the [optional source build](#tutoria
 
 | What you see | What to do |
 | --- | --- |
+| A program in `bin/` is missing | Extract the full SD ZIP again. Keep all four `.nro` files in `/switch/bo3-nx2/bin/`. |
+| The launcher says something is still missing | Check [the paths on your card](#which-folder-do-i-use), add the missing files to `/bo3-game/` and press **X**. |
 | `Start Docker Desktop first.` | Open Docker Desktop, wait until it is running, and build again |
 | `This disc's default.xex is not the USA/Europe disc's` | Your disc is another version. This port cannot use it |
 | `This is title update …, and the port is made for title update 8` | Wrong update with the right name. See [the table](#which-version-of-the-game) |
 | `has no title update package` | Point the build at the `4156091D` folder itself |
 | The build stops with `Killed` | Not enough memory. Type `set JOBS=1`, press Enter, and build again |
-| Launcher: `Still missing: …` | Paste what it names into `bo3-game` on the SD card, and press X |
 | Launcher: `Not enough memory` | Close it, then hold **R** while starting a game to open the Homebrew Menu |
 | It is slow | **Settings**: leave Dynamic resolution on, turn Multisampling off, then choose 720p |
 
@@ -234,10 +252,9 @@ Please do not take this port's problems to the original projects: they do not ma
 
 ## Questions
 
-**Do I need to compile anything?** Not for 0.6.0: its [SD ZIP](https://github.com/Hope-Goblin/hopeops3/releases/tag/v0.6.0)
-includes the launcher and game programs. For newer game programs, [build them](#tutorial). You still need your [Xbox 360 disc, update and packs](#which-version-of-the-game).
+**Do I need to compile anything?** No. The [latest SD ZIP](https://github.com/Hope-Goblin/hopeops3/releases/latest) includes the launcher and the game programs for multiplayer and Zombies. You supply your [Xbox 360 disc, update and packs](#which-version-of-the-game).
 
-**How do I update?** Back up your saves and settings, then copy the `switch` folder of your new build's `out\sd` to the root of the card.
+**How do I update?** Back up your saves and settings, then copy the `switch` folder from the latest SD ZIP to the root of the card. If you built from source, use the `switch` folder in `out\sd`.
 Merge the folders and replace the older program files. For a launcher-only update, copy `bo3-nx2.nro` to `/switch/`
 or choose **Help and tools > Check for updates** if your launcher offers it.
 
